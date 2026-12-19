@@ -98,6 +98,36 @@ test("新版官方卡池替换目录占位名称和配图，跨版武库保持�
   assert.match(sweetDeal.endLabel, /第 2 个特许寻访结束时/u);
   assert.equal(jade.end, "2026-12-23T11:59:00+08:00");
   assert.equal(rossi.extraSeriesPhase, 1);
+  assert.equal(rossi.title, "「绯红瑰宝」重构寻访 · 第1期");
   assert.equal(rossi.image, "./assets/events/mushroom-pool-rossi.webp");
   assert.equal(rossi.end, pools[3].endsAt);
+});
+
+test("第八版绯红瑰宝首次复刻，前瞻与正式池并存及公开 API 往返均只显示一次第 1 期", () => {
+  const start = "2026-12-16T04:00:00Z";
+  const common = { startsAt: start, endsAt: versionEight.endsAt, poolKind: "reconstruction" };
+  const rossi = { ...common, poolId: "rerun_chr_wulfa", type: "operator", name: "绯红瑰宝",
+    extraSeriesKey: "reconstruction_version_8", extraSeriesPhase: 2 };
+  const preview = { ...rossi, poolId: "joint_manual_extra_pool_104dzt_20261216_re1zei", name: "绯红瑰宝（前瞻）" };
+  const weapon = { ...common, poolId: "rerun_wpn_wulfa", type: "arsenal", name: "赤獠申领", extraSeriesPhase: 1 };
+  const offline = buildEventsForVersion(versionEight);
+  assert.equal(offline.find(event => event.id === "mushroom-pool-rossi").extraSeriesPhase, 1);
+  const events = buildEventsForVersion({ ...versionEight, pools: [preview, rossi, weapon] });
+  const restored = buildEventsForVersion({
+    ...serializePublicVersion(versionEight), pools: [],
+    content: { resolvedPoolTimings: true, events: events.map(event => serializePublicEvent(event)) },
+  });
+  for (const rows of [events, restored]) {
+    const pair = rows.filter(event => event.poolId && Date.parse(event.start) === Date.parse(start));
+    assert.equal(pair.length, 2);
+    const character = pair.find(event => event.poolId === rossi.poolId);
+    const arsenal = pair.find(event => event.poolId === weapon.poolId);
+    assert.equal(character.extraSeriesPhase, 1);
+    assert.equal(character.title, "「绯红瑰宝」重构寻访 · 第1期");
+    assert.equal(arsenal.extraSeriesPhase, 1);
+    assert.equal(arsenal.title, "「赤獠申领」重构申领 · 第1期");
+  }
+  const later = { ...rossi, startsAt: "2027-03-01T04:00:00Z", endsAt: "2027-03-22T04:00:00Z" };
+  const [next] = buildEventsForVersion({ versionKey: "test-later", startsAt: later.startsAt, endsAt: later.endsAt, pools: [later] });
+  assert.equal(next.title, "「绯红瑰宝」重构寻访 · 第2期");
 });
