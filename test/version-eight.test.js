@@ -96,7 +96,7 @@ test("新版官方卡池替换目录占位名称和配图，跨版武库保持�
   assert.equal(sweetDeal.image, "./assets/events/mushroom-pool-sweet-deal.webp");
   assert.equal(sweetDeal.end, '2027-02-18T06:00:00+08:00');
   assert.equal(sweetDeal.endLabel, null);
-  assert.match(sweetDeal.sourceNote, /预计 2 月 18 日/u);
+  assert.doesNotMatch(sweetDeal.sourceNote, /预计|暂定|推算/u);
   assert.equal(jade.end, "2026-12-23T11:59:00+08:00");
   assert.equal(rossi.extraSeriesPhase, 1);
   assert.equal(rossi.title, "「绯红瑰宝」重构寻访 · 第1期");

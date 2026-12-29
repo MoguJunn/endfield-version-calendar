@@ -1,4 +1,3 @@
-import { estimatedVersionNineEnd } from "./lib/version-nine.js";
 import {
   MAIN_SITE_STATS_API,
   buildEventsForVersion,
@@ -224,13 +223,8 @@ function eventStartBadgeText(event) {
   return `${month}.${day}`;
 }
 
-function hasEstimatedArsenalEnd(event) {
-  return event.title === '「恣游申领」' && event.endDate?.getTime() === Date.parse(estimatedVersionNineEnd);
-}
-
 function eventEndText(event) {
   if (event.milestone) return "单次更新节点";
-  if (hasEstimatedArsenalEnd(event)) return '预计 2027/02/18 更新维护前';
   if (event.endDate) return fullDateFormatter.format(event.endDate);
   if (event.endLabel) return event.endLabel;
   return "常驻开放";
@@ -238,7 +232,6 @@ function eventEndText(event) {
 
 function eventEndShortText(event) {
   if (event.milestone) return "内容更新节点";
-  if (hasEstimatedArsenalEnd(event)) return '02/18（暂定）';
   if (event.endDate) return beijingDateFormatter.format(event.endDate);
   if (event.endLabel) return event.category === "operator" ? event.endLabel : "依后续寻访轮换";
   return "常驻开放";
@@ -557,12 +550,15 @@ function updatePhase(now) {
   const phaseLabel = document.querySelector("#phaseLabel");
   const phaseDescription = document.querySelector("#phaseDescription");
   const versionStart = new Date(currentVersion.startsAt || timelineStart);
-  const versionEnd = new Date(currentVersion.endsAt || timelineEnd);
-  const midpoint = new Date(versionStart.getTime() + (versionEnd - versionStart) / 2);
+  const versionEnd = Date.parse(currentVersion.endsAt || "");
+  const midpoint = versionStart.getTime() + (versionEnd - versionStart) / 2;
 
   if (now < versionStart) {
     phaseLabel.textContent = "版本待开放";
     phaseDescription.textContent = `${formatRelative(versionStart - now)}后版本开启`;
+  } else if (!Number.isFinite(versionEnd)) {
+    phaseLabel.textContent = "版本进行中";
+    phaseDescription.textContent = `${currentVersion.title}正在进行`;
   } else if (now < midpoint) {
     phaseLabel.textContent = "版本上半程";
     phaseDescription.textContent = `${currentVersion.title}正在进行`;
@@ -982,7 +978,7 @@ function fitSelectedVersion() {
   const start = Date.parse(currentVersion.startsAt || "");
   if (!Number.isFinite(start)) return;
   const next = versions.find((version) => Date.parse(version.startsAt) > start);
-  const end = Date.parse(currentVersion.endsAt || next?.startsAt || "");
+  const end = Date.parse(currentVersion.endsAt || next?.startsAt || timelineEnd.toISOString());
   if (!Number.isFinite(end) || end <= start) return;
   const firstDay = floorBeijingDay(start);
   const lastDay = ceilBeijingDay(end);
@@ -1374,8 +1370,12 @@ function ceilBeijingDay(timestamp) {
 
 function setSeamlessTimelineBounds() {
   const starts = versions.map((version) => Date.parse(version.startsAt || "")).filter(Number.isFinite);
+  const latest = versions.at(-1);
+  // 仅为尚未填写结束日的版本留出一周可滚动空间。
+  const openRange = latest && !latest.endsAt ? Math.max(Date.parse(latest.startsAt), Date.now()) + 7 * DAY : null;
   const ends = [
     ...starts,
+    openRange,
     ...versions.map((version) => Date.parse(version.endsAt || "")),
     ...buildCoreSeamlessEvents(versions).map((event) => event.endDate?.getTime()),
   ].filter(Number.isFinite);
@@ -1466,23 +1466,24 @@ function updateVersionMetadata() {
   document.documentElement.dataset.versionTheme = versionThemes.get(currentVersion.versionKey) ?? "launch";
   document.dispatchEvent(new Event("versionthemechange"));
   const selectedStart = new Date(currentVersion.startsAt || timelineStart);
-  const selectedEnd = new Date(currentVersion.endsAt || timelineEnd);
   const startParts = getBeijingParts(selectedStart);
-  const endParts = getBeijingParts(selectedEnd);
+  const endParts = currentVersion.endsAt ? getBeijingParts(new Date(currentVersion.endsAt)) : null;
+  const startDate = `${startParts.year}.${startParts.month}.${startParts.day}`;
   const activitiesComplete = currentVersion.content?.activitiesComplete !== false;
-  const estimated = currentVersion.versionKey === 'version-9' && selectedEnd.getTime() === Date.parse(estimatedVersionNineEnd);
-  const estimateNote = '「理智补给」于 2 月 11 日结束。按一周后推算，版本预计于 2 月 18 日结束，维护时间待官方公布。';
 
   elements.versionNumber.textContent = `VERSION ${versionNumber}`;
   elements.versionTitle.textContent = `「${title}」`;
   elements.versionStatusLabel.textContent = activitiesComplete ? "版本内容 · 实时日历" : "版本日程 · 活动待补充";
-  elements.versionLiveLabel.textContent = `${startParts.year}.${startParts.month}.${startParts.day} — ${endParts.year}.${endParts.month}.${endParts.day}${estimated ? '（暂定）' : ''}`;
-  elements.versionEndDate.textContent = `${endParts.month}.${endParts.day}`;
-  elements.versionEndTime.textContent = estimated ? '暂定' : `${endParts.year} · ${endParts.hour}:${endParts.minute}`;
+  elements.versionLiveLabel.textContent = endParts
+    ? `${startDate} — ${endParts.year}.${endParts.month}.${endParts.day}`
+    : `${startDate} ${startParts.hour}:${startParts.minute} 开启`;
+  elements.versionEndDate.textContent = endParts ? `${endParts.month}.${endParts.day}` : "—";
+  elements.versionEndTime.textContent = endParts ? `${endParts.year} · ${endParts.hour}:${endParts.minute}` : "待公布";
   elements.heroWatermark.textContent = String(currentVersion.versionKey || title).replace(/[^a-z0-9]+/giu, " ").trim().toUpperCase();
-  elements.activityNotice.hidden = activitiesComplete && !estimated;
-  elements.activityNotice.querySelector("strong").textContent = estimated ? '版本结束日暂定' : '活动整理中';
-  elements.activityNotice.querySelector('span').textContent = estimated ? estimateNote : '寻访与武库日程已载入，其他活动仍在逐步补充。';
+  elements.activityNotice.hidden = activitiesComplete;
+  elements.activityNotice.querySelector("strong").textContent = "活动整理中";
+  elements.activityNotice.querySelector("span").textContent = endParts
+    ? "寻访与武库日程已载入，其他活动仍在逐步补充。" : "新版本卡池和活动日程待补充。";
   const source = fallbackVersions.find((version) => version.versionKey === currentVersion.versionKey)?.sourceMeta?.source;
   const sourceLabel = `明日方舟：终末地官方 ·「${title}」版本日历`;
   elements.sourceCredit.hidden = !source;
@@ -1494,9 +1495,9 @@ function updateVersionMetadata() {
   infoSource.hidden = elements.sourceCredit.hidden;
   infoSource.href = elements.sourceCredit.href;
   infoSource.textContent = `${sourceLabel} ↗`;
-  elements.calendarNote.textContent = estimated ? estimateNote : activitiesComplete
+  elements.calendarNote.textContent = activitiesComplete
     ? `页面依据「${title}」版本数据库与已核对活动资料整理；常驻活动条在下一版本分割线收束，仅表示展示范围，内容仍常驻开放。若时间不一致，请以官方公告和游戏内实际时间为准。`
-    : `「${title}」的角色与武器卡池已载入，其他活动仍待补充。跨版本卡池会在无缝总轴中连续展示。`;
+    : `「${title}」的活动日程将陆续补充。跨版本卡池会在无缝总轴中连续展示。`;
 }
 
 function selectVersion(versionKey, { scroll = true, fit = true } = {}) {
