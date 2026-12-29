@@ -1,3 +1,4 @@
+import { estimatedVersionNineEnd } from "./lib/version-nine.js";
 import {
   MAIN_SITE_STATS_API,
   buildEventsForVersion,
@@ -37,6 +38,7 @@ const versionThemes = new Map([
   ["version-6", "snow"],
   ["version-7", "danqing"],
   ["version-8", "mushroom"],
+  ["version-9", "pale"],
 ]);
 let timelineStart = new Date("2026-07-16T12:00:00+08:00");
 let timelineEnd = new Date("2026-09-02T06:00:00+08:00");
@@ -200,7 +202,7 @@ function statusText(event, now) {
   }
   if (status === "upcoming") return `即将开始 · ${formatRelative(event.startDate - now)}`;
   if (status === "ended") return "已结束";
-  if (event.endLabel) return "开放中 · 结束时间按后续寻访轮换规则确定";
+  if (event.endLabel) return `开放中 · ${event.endLabel}`;
   if (!event.endDate) return "已常驻开放";
   return `进行中 · ${formatRelative(event.endDate - now)}后结束`;
 }
@@ -222,8 +224,13 @@ function eventStartBadgeText(event) {
   return `${month}.${day}`;
 }
 
+function hasEstimatedArsenalEnd(event) {
+  return event.title === '「恣游申领」' && event.endDate?.getTime() === Date.parse(estimatedVersionNineEnd);
+}
+
 function eventEndText(event) {
   if (event.milestone) return "单次更新节点";
+  if (hasEstimatedArsenalEnd(event)) return '预计 2027/02/18 更新维护前';
   if (event.endDate) return fullDateFormatter.format(event.endDate);
   if (event.endLabel) return event.endLabel;
   return "常驻开放";
@@ -231,8 +238,9 @@ function eventEndText(event) {
 
 function eventEndShortText(event) {
   if (event.milestone) return "内容更新节点";
+  if (hasEstimatedArsenalEnd(event)) return '02/18（暂定）';
   if (event.endDate) return beijingDateFormatter.format(event.endDate);
-  if (event.endLabel) return "依后续寻访轮换";
+  if (event.endLabel) return event.category === "operator" ? event.endLabel : "依后续寻访轮换";
   return "常驻开放";
 }
 
@@ -258,8 +266,8 @@ function eventRemainingText(event, now = new Date()) {
 function applyEventVisual(element, event) {
   element.dataset.visual = event.visual ?? event.category;
   element.classList.toggle("has-image", Boolean(event.image));
-  const artwork = event.image?.match(/\/assets\/events\/((?:danqing|winter|pool|mushroom|history)-[^/]+)\.webp$/u)?.[1];
-  const tallArtwork = artwork?.startsWith("mushroom-pool-") || artwork === "mushroom-old-dam";
+  const artwork = event.image?.match(/\/assets\/events\/((?:danqing|winter|pool|mushroom|history|pale)-[^/]+)\.webp$/u)?.[1];
+  const tallArtwork = artwork?.startsWith("mushroom-pool-") || artwork?.startsWith("pale-pool-") || artwork === "mushroom-old-dam";
   element.classList.toggle("banner-art", Boolean(artwork));
   element.classList.toggle("tall-announcement-art", tallArtwork);
   element.style.setProperty("--banner-position", tallArtwork
@@ -442,6 +450,11 @@ function renderTimeline({ animate = !timelineIntroPlayed } = {}) {
         ${durationText ? `<span class="event-duration">${durationText}</span>` : ""}
       `;
       button.title = `${event.title}｜${statusText(event, new Date())}`;
+      if (button.classList.contains('pool-art')) {
+        const label = button.querySelector('.event-name');
+        label.dataset.shortName = event.title.match(/^「([^」]+)」/u)?.[1] || event.title;
+        button.setAttribute('aria-label', `${event.title}，${eventStartText(event)}开启，${eventEndText(event)}结束`);
+      }
       eventNodeState.set(button, {
         event, status: statusOf(event, new Date()),
         titlePrefix: `${event.title}｜${eventStartText(event)} — ${eventEndText(event)}｜`,
@@ -824,7 +837,9 @@ function updateVisibleEventContent() {
       ? Math.max(visibleStart, Math.min(visibleEnd, barEnd - 13))
       : visibleEnd;
     const visualRoom = visualEnd - visibleStart;
-    const bannerCopySpace = Math.min(112, visualRoom / 2);
+    const bannerCopySpace = bar.classList.contains('pool-art')
+      ? Math.min(112, Math.max(visibleWidth < 120 ? 0 : 82, visualRoom / 2))
+      : Math.min(112, visualRoom / 2);
     const bannerWidthLimit = barHeight * (bar.classList.contains("tall-announcement-art") ? 4 : 5.5);
     const visualWidth = bannerArt
       ? Math.min(visualRoom - bannerCopySpace, bannerWidthLimit)
@@ -837,7 +852,7 @@ function updateVisibleEventContent() {
       ? Math.max(0, visualInset - hiddenLeft - Math.min(6, visibleWidth * 0.08))
       : visibleWidth;
     const labelLimit = Math.max(20, copyWidth * 0.35);
-    const labelsCollapsed = copyWidth < 100;
+    const labelsCollapsed = copyWidth < (bar.classList.contains('pool-art') ? 140 : 100);
     const remainingBadge = state.remainingBadge && !state.remainingBadge.hidden ? state.remainingBadge : null;
     const durationBadge = compactRows && remainingBadge ? remainingBadge : state.durationBadge;
     // 标签刚从窄条收起状态恢复时，尺寸仍可能为零，按最大标签宽度预留空间。
@@ -1455,16 +1470,19 @@ function updateVersionMetadata() {
   const startParts = getBeijingParts(selectedStart);
   const endParts = getBeijingParts(selectedEnd);
   const activitiesComplete = currentVersion.content?.activitiesComplete !== false;
+  const estimated = currentVersion.versionKey === 'version-9' && selectedEnd.getTime() === Date.parse(estimatedVersionNineEnd);
+  const estimateNote = '「理智补给」于 2 月 11 日结束。按一周后推算，版本预计于 2 月 18 日结束，维护时间待官方公布。';
 
   elements.versionNumber.textContent = `VERSION ${versionNumber}`;
   elements.versionTitle.textContent = `「${title}」`;
-  elements.versionStatusLabel.textContent = activitiesComplete ? "版本内容 · 实时日历" : "历史版本 · 活动待补充";
-  elements.versionLiveLabel.textContent = `${startParts.year}.${startParts.month}.${startParts.day} — ${endParts.year}.${endParts.month}.${endParts.day}`;
+  elements.versionStatusLabel.textContent = activitiesComplete ? "版本内容 · 实时日历" : "版本日程 · 活动待补充";
+  elements.versionLiveLabel.textContent = `${startParts.year}.${startParts.month}.${startParts.day} — ${endParts.year}.${endParts.month}.${endParts.day}${estimated ? '（暂定）' : ''}`;
   elements.versionEndDate.textContent = `${endParts.month}.${endParts.day}`;
-  elements.versionEndTime.textContent = `${endParts.year} · ${endParts.hour}:${endParts.minute}`;
+  elements.versionEndTime.textContent = estimated ? '暂定' : `${endParts.year} · ${endParts.hour}:${endParts.minute}`;
   elements.heroWatermark.textContent = String(currentVersion.versionKey || title).replace(/[^a-z0-9]+/giu, " ").trim().toUpperCase();
-  elements.activityNotice.hidden = activitiesComplete;
-  elements.activityNotice.querySelector("strong").textContent = "历史活动整理中";
+  elements.activityNotice.hidden = activitiesComplete && !estimated;
+  elements.activityNotice.querySelector("strong").textContent = estimated ? '版本结束日暂定' : '活动整理中';
+  elements.activityNotice.querySelector('span').textContent = estimated ? estimateNote : '寻访与武库日程已载入，其他活动仍在逐步补充。';
   const source = fallbackVersions.find((version) => version.versionKey === currentVersion.versionKey)?.sourceMeta?.source;
   const sourceLabel = `明日方舟：终末地官方 ·「${title}」版本日历`;
   elements.sourceCredit.hidden = !source;
@@ -1476,9 +1494,9 @@ function updateVersionMetadata() {
   infoSource.hidden = elements.sourceCredit.hidden;
   infoSource.href = elements.sourceCredit.href;
   infoSource.textContent = `${sourceLabel} ↗`;
-  elements.calendarNote.textContent = activitiesComplete
+  elements.calendarNote.textContent = estimated ? estimateNote : activitiesComplete
     ? `页面依据「${title}」版本数据库与已核对活动资料整理；常驻活动条在下一版本分割线收束，仅表示展示范围，内容仍常驻开放。若时间不一致，请以官方公告和游戏内实际时间为准。`
-    : `「${title}」历史版本的角色与武器卡池已从主站数据库载入，其他活动仍待补充；跨版本卡池会在无缝总轴中连续展示。`;
+    : `「${title}」的角色与武器卡池已载入，其他活动仍待补充。跨版本卡池会在无缝总轴中连续展示。`;
 }
 
 function selectVersion(versionKey, { scroll = true, fit = true } = {}) {

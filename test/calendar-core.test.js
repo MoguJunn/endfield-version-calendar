@@ -18,14 +18,15 @@ import {
   statusOf,
 } from "../lib/calendar-core.js";
 
-test("本地回退包含八个版本及各版活动来源", () => {
-  assert.equal(fallbackVersions.length, 8);
-  assert.equal(fallbackVersions.at(-1).versionKey, "version-8");
+test("本地回退包含八个完整版本与第九版前瞻及各版来源", () => {
+  assert.equal(fallbackVersions.length, 9);
+  assert.equal(fallbackVersions.at(-1).versionKey, "version-9");
   assert.equal(rawEvents.length, 30);
   assert.ok(rawEvents.some((event) => event.id === "secret-realm-update"));
   assert.equal(fallbackVersion.sourceMeta.source, OFFICIAL_VERSION_CALENDAR_SOURCE);
   assert.equal(fallbackVersion.sourceMeta.author, "明日方舟：终末地官方");
-  assert.ok(fallbackVersions.every((version) => version.content.activitiesComplete && /^https:\/\//u.test(version.sourceMeta.source)));
+  assert.ok(fallbackVersions.slice(0, 8).every((version) => version.content.activitiesComplete));
+  assert.ok(fallbackVersions.every((version) => /^https:\/\//u.test(version.sourceMeta.source)));
 });
 
 test("历史活动经公开 API 恢复并保留跨版本期限及官方日期修订", () => {
