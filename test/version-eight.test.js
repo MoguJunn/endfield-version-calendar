@@ -37,7 +37,8 @@ test("第八版正式活动覆盖导览旧条目并保留数据库卡池和公�
   assert.equal(events.find((event) => event.poolId === pool.poolId).end, pool.endsAt);
   for (const event of events.filter((item) => item.image)) {
     await access(new URL(`../${event.image}`, import.meta.url));
-    if (event.id.startsWith("mushroom-")) assert.ok(event.sourceNote.includes(VERSION_EIGHT_ANNOUNCEMENT));
+    if (event.id === "mushroom-next-version-warmup") assert.match(event.sourceNote, /game_bulletin\?.*tab=events#8831$/u);
+    else if (event.id.startsWith("mushroom-")) assert.ok(event.sourceNote.includes(VERSION_EIGHT_ANNOUNCEMENT));
   }
 
   const restored = buildEventsForVersion({
@@ -67,14 +68,29 @@ test("公告的赛季轮换、补给、更新节点和长期开放分别绘制",
   assert.deepEqual([...events.values()].filter((event) => event.milestone).map((event) => event.start).sort(), [
     "2026-12-09T04:00:00+08:00", "2026-12-09T04:00:00+08:00", "2026-12-18T04:00:00+08:00", "2026-12-23T04:00:00+08:00",
   ]);
-  const warmup = events.get("mushroom-next-version-warmup");
-  assert.equal(warmup.startUnknown, true);
-  assert.equal(statusOf(warmup, new Date("2027-01-06T04:00:00+08:00")), "upcoming");
   const puzzle = events.get("mushroom-puzzle-special");
   assert.equal(puzzle.start, "2026-12-27T12:00:00+08:00");
   assert.equal(puzzle.end, null);
   assert.equal(puzzle.displayEnd, nextVersion.startsAt);
   assert.equal(statusOf(puzzle, new Date(nextVersion.startsAt)), "live");
+});
+
+test("苍白异动替换旧预热占位，跨年签到在版本维护时结束", () => {
+  const old = { id: "mushroom-next-version-warmup", startUnknown: true, startLabel: "待官方公布",
+    title: "下一版本预热签到活动", start: "2027-01-04T04:00:00+08:00" };
+  const results = buildEventsForVersion({ ...versionEight, content: { resolvedPoolTimings: true, events: [old] } })
+    .filter(event => event.id === old.id);
+  assert.equal(results.length, 1);
+  const [warmup] = results;
+  assert.equal(warmup.title, "「苍白异动」限时签到");
+  assert.equal(warmup.startUnknown, false);
+  assert.equal(warmup.startLabel, null);
+  assert.equal(warmup.image, "./assets/events/mushroom-next-version-warmup.webp");
+  assert.match(warmup.description, /基地解围.*签到 3 天.*基础寻访凭证 ×2.*嵌晶玉 ×500/u);
+  assert.equal(statusOf(warmup, "2026-12-31T11:59:59+08:00"), "upcoming");
+  assert.equal(statusOf(warmup, "2026-12-31T12:00:00+08:00"), "live");
+  assert.equal(statusOf(warmup, "2027-01-07T05:59:59+08:00"), "live");
+  assert.equal(statusOf(warmup, "2027-01-07T06:00:00+08:00"), "ended");
 });
 
 test("新版官方卡池替换目录占位名称和配图，跨版武库保持稳定身份", () => {
