@@ -47,9 +47,10 @@
 
   function updateControls() {
     const meta = MODE_META[mode];
-    const themeLabel = document.documentElement.lang === 'en'
-      ? `Theme: ${{ system: 'System', light: 'Light', dark: 'Dark' }[mode]}` : `主题：${meta.label}`;
+    const prefix = document.documentElement.dataset.themeLabel;
     document.querySelectorAll("[data-theme-picker]").forEach((picker) => {
+      const translated = picker.querySelector(`[data-theme-option="${mode}"] span:last-child`)?.textContent;
+      const themeLabel = prefix ? `${prefix}: ${translated}` : `主题：${meta.label}`;
       const trigger = picker.querySelector("[data-theme-trigger]");
       const icon = picker.querySelector("[data-theme-icon]");
       const label = picker.querySelector("[data-theme-label]");

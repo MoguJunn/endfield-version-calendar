@@ -1,3 +1,11 @@
+.language-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(290px, 82vw);
+  max-height: 70dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .language-options li { padding: 0; }
 .language-options a {
   display: flex;
@@ -14,9 +22,9 @@
 #originalEvent { margin: 12px 0; font-size: 13px; }
 #originalEvent summary { cursor: pointer; font-weight: 600; }
 #originalEvent p { line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
-html:lang(en) .hero-copy { grid-template-columns: auto minmax(0, auto) minmax(0, 1fr); }
-html:lang(en) .hero h1 { white-space: normal; text-wrap: balance; font-size: clamp(18px, 1.8vw, 28px); }
-html:lang(en) .hero-subline span::after { content: ' · CN (UTC+8)'; }
+html.localized .hero-copy { grid-template-columns: auto minmax(0, auto) minmax(0, 1fr); }
+html.localized .hero h1 { white-space: normal; text-wrap: balance; font-size: clamp(18px, 1.8vw, 28px); }
+html.localized .hero-subline span::after { content: ' · CN (UTC+8)'; }
 .version-switcher .version-tab {
   flex: 1 0 132px;
   max-width: 18em;
@@ -41,26 +49,33 @@ html:lang(en) .hero-subline span::after { content: ' · CN (UTC+8)'; }
   align-content: center;
   overflow: hidden;
 }
-html:lang(en) .category-label strong { letter-spacing: 0; }
-html:lang(en) .category-label small, html:lang(en) .metric:nth-child(-n+2) small { display: none; }
-html:lang(en) .event-dialog dd { white-space: normal; overflow-wrap: anywhere; }
-html:lang(en) .dialog-source-note { overflow-wrap: anywhere; }
-html:lang(en) .timeline .event-bar.labels-collapsed .event-copy { padding-inline: 4px !important; }
-html:lang(en) .timeline .event-bar.labels-collapsed .event-date-badge,
-html:lang(en) .timeline .event-bar.labels-collapsed .event-copy small { display: none; }
-html:lang(en) .timeline .event-bar.labels-collapsed .event-copy strong { max-width: 100%; }
-html:lang(en) .next-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html.localized .category-label strong { letter-spacing: 0; overflow-wrap: anywhere; }
+html.localized .category-label small, html.localized .metric:nth-child(-n+2) small { display: none; }
+html.localized .event-dialog dd { white-space: normal; overflow-wrap: anywhere; }
+html.localized .dialog-source-note { overflow-wrap: anywhere; }
+html.localized .timeline .event-bar.labels-collapsed .event-copy { padding-inline: 4px !important; }
+html.localized .timeline .event-bar.labels-collapsed .event-date-badge,
+html.localized .timeline .event-bar.labels-collapsed .event-copy small { display: none; }
+html.localized .timeline .event-bar.labels-collapsed .event-copy strong { max-width: 100%; }
+html.localized .next-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html.localized .filters { overflow-x: auto; scrollbar-width: none; }
+html.localized .filter-button { flex-shrink: 0; }
+html.localized .version-tab strong { overflow-wrap: anywhere; }
+html:lang(th) .version-tab strong { line-height: 1.3; }
 @media (max-width: 1000px) {
-  html:lang(en) .hero-copy { grid-template-columns: auto minmax(0, 1fr); }
-  html:lang(en) .source-credit { display: none; }
+  html.localized .hero-copy { grid-template-columns: auto minmax(0, 1fr); }
+  html.localized .source-credit { display: none; }
 }
 @media (max-width: 900px) {
   .version-switcher .version-tab { grid-template-rows: 2.6em; height: 36px; flex-basis: 124px; font-size: 11px; }
 }
 @media (max-width: 640px) {
-  html:lang(en) .hero h1 { font-size: 17px; }
-  html:lang(en) .hero-subline span { letter-spacing: 0; }
-  html:lang(en) .filter-button { min-width: fit-content; padding-inline: 4px; }
-  html:lang(en) .category-label strong { font-size: 9px; }
-  html:lang(en) .event-dialog dl { grid-template-columns: 1fr; }
+  html.localized .hero h1 { font-size: 17px; }
+  html.localized .hero-subline span { letter-spacing: 0; }
+  html.localized .filter-button { min-width: fit-content; padding-inline: 4px; }
+  html.localized .category-label strong { font-size: 9px; }
+  html.localized .event-dialog dl { grid-template-columns: 1fr; }
+  .language-options a { font-size: 12px; padding-inline: 4px; }
+  html.localized .brand { min-width: 0; overflow: hidden; }
+  html.localized .brand strong { overflow: hidden; text-overflow: ellipsis; }
 }
