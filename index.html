@@ -31,6 +31,7 @@
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./theme.css" />
     <link rel="stylesheet" href="./workspace.css" />
+    <link rel="stylesheet" href="./lib/locale.css" />
   </head>
   <body>
     <div class="page-shell">
@@ -70,8 +71,8 @@
             <details class="language-picker">
               <summary>语言</summary>
               <ul class="language-options">
-                <li><span>简体中文</span><small>当前语言</small></li>
-                <li><span lang="en">English</span><small>本地化施工中</small></li>
+                <li><a href="?lang=zh" lang="zh-CN" data-lang="zh">简体中文</a></li>
+                <li><a href="?lang=en" lang="en" data-lang="en">English</a></li>
               </ul>
             </details>
             <div class="theme-picker" data-theme-picker>
@@ -344,6 +345,7 @@
         <div><dt>结束</dt><dd id="dialogEnd">--</dd></div>
       </dl>
       <p id="dialogDescription"></p>
+      <details id="originalEvent" hidden><summary>Original Chinese text</summary><p lang="zh-CN"></p></details>
       <p class="dialog-source-note" id="dialogSourceNote" hidden></p>
     </dialog>
 

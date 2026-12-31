@@ -47,13 +47,15 @@
 
   function updateControls() {
     const meta = MODE_META[mode];
+    const themeLabel = document.documentElement.lang === 'en'
+      ? `Theme: ${{ system: 'System', light: 'Light', dark: 'Dark' }[mode]}` : `主题：${meta.label}`;
     document.querySelectorAll("[data-theme-picker]").forEach((picker) => {
       const trigger = picker.querySelector("[data-theme-trigger]");
       const icon = picker.querySelector("[data-theme-icon]");
       const label = picker.querySelector("[data-theme-label]");
-      if (trigger) trigger.setAttribute("aria-label", `主题：${meta.label}`);
+      if (trigger) trigger.setAttribute("aria-label", themeLabel);
       if (icon) icon.textContent = meta.icon;
-      if (label) label.textContent = `主题：${meta.label}`;
+      if (label) label.textContent = themeLabel;
       picker.querySelectorAll("[data-theme-option]").forEach((option) => {
         const active = option.dataset.themeOption === mode;
         option.classList.toggle("active", active);

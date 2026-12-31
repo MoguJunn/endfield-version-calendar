@@ -155,6 +155,7 @@
             "enum": ["operator", "arsenal", "permanent", "limited", "update"]
           },
           "title": { "type": "string" },
+          "nameEn": { "type": "string", "description": "主站提供的卡池英文名，不含期次和类型后缀。无译名时省略。" },
           "related": { "type": ["string", "null"] },
           "start": { "type": "string", "format": "date-time" },
           "end": { "type": ["string", "null"], "format": "date-time" },

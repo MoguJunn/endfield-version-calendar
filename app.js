@@ -3,7 +3,7 @@ import {
   buildEventsForVersion,
   buildLegacyPoolCatalog,
   buildSeamlessEvents as buildCoreSeamlessEvents,
-  categories,
+  categories as baseCategories,
   cleanDatabasePoolName,
   eventTrackType,
   fallbackVersion,
@@ -24,6 +24,15 @@ import {
   stableStringHash,
   statusOf,
 } from "./lib/calendar-core.js";
+import { englishLabel, setupLanguage } from "./lib/locale.js";
+import { englishEvent, englishVersionName } from "./lib/calendar-english.js";
+
+const en = setupLanguage();
+const tt = (zh, english) => en ? english : zh;
+const versionName = version => en ? englishVersionName(version) : version.title || "未命名版本";
+const categoryNames = { operator: 'Operators', arsenal: 'Arsenal', permanent: 'Permanent', limited: 'Limited', update: 'Updates' };
+const categories = en ? baseCategories.map(c => ({ ...c, name: categoryNames[c.id] })) : baseCategories;
+const categoryLabel = c => en ? c.en : `${c.name} / ${c.en}`;
 
 const DAY = 24 * 60 * 60 * 1000;
 const CALENDAR_EVENTS_API = "/api/v1/events";
@@ -138,7 +147,7 @@ let timelineBars = [];
 let timelinePins = [];
 const eventNodeState = new WeakMap();
 
-const beijingDateFormatter = new Intl.DateTimeFormat("zh-CN", {
+const beijingDateFormatter = new Intl.DateTimeFormat(tt("zh-CN", "en-US"), {
   timeZone: "Asia/Shanghai",
   month: "2-digit",
   day: "2-digit",
@@ -147,7 +156,7 @@ const beijingDateFormatter = new Intl.DateTimeFormat("zh-CN", {
   hour12: false,
 });
 
-const fullDateFormatter = new Intl.DateTimeFormat("zh-CN", {
+const fullDateFormatter = new Intl.DateTimeFormat(tt("zh-CN", "en-US"), {
   timeZone: "Asia/Shanghai",
   year: "numeric",
   month: "2-digit",
@@ -193,6 +202,14 @@ function legacyStatusOf(event, now) {
 
 function statusText(event, now) {
   const status = statusOf(event, now);
+  if (en) {
+    if (event.startUnknown && status !== 'ended') return 'Start time TBA';
+    if (event.milestone) return status === 'upcoming' ? `Update in ${formatRelative(event.startDate - now)}` : `Updated ${eventStartText(event)}`;
+    if (status === 'upcoming') return `Starts in ${formatRelative(event.startDate - now)}`;
+    if (status === 'ended') return 'Ended';
+    if (event.endLabel) return 'Live · Ends with banner rotation';
+    return event.endDate ? `Live · Ends in ${formatRelative(event.endDate - now)}` : 'Permanent';
+  }
   if (event.startUnknown && status !== "ended") return "开始时间待官方公布";
   if (event.milestone) {
     return status === "upcoming"
@@ -212,7 +229,7 @@ function eventStartText(event) {
 }
 
 function eventStartShortText(event) {
-  if (event.startUnknown) return "待公布";
+  if (event.startUnknown) return tt("待公布", "TBA");
   if (event.milestone && event.startLabel) return event.startLabel;
   return beijingDateFormatter.format(event.startDate);
 }
@@ -224,23 +241,24 @@ function eventStartBadgeText(event) {
 }
 
 function eventEndText(event) {
-  if (event.milestone) return "单次更新节点";
+  if (event.milestone) return tt("单次更新节点", "One-time update");
   if (event.endDate) return fullDateFormatter.format(event.endDate);
   if (event.endLabel) return event.endLabel;
-  return "常驻开放";
+  return tt("常驻开放", "Permanent");
 }
 
 function eventEndShortText(event) {
-  if (event.milestone) return "内容更新节点";
+  if (event.milestone) return tt("内容更新节点", "Update");
   if (event.endDate) return beijingDateFormatter.format(event.endDate);
-  if (event.endLabel) return event.category === "operator" ? event.endLabel : "依后续寻访轮换";
-  return "常驻开放";
+  if (event.endLabel) return event.category === "operator" ? event.endLabel : tt("依后续寻访轮换", "Banner rotation");
+  return tt("常驻开放", "Permanent");
 }
 
 function eventDurationText(event) {
   if (event.startUnknown || event.milestone || !event.endDate) return "";
   const totalMinutes = Math.max(1, Math.round((event.endDate - event.startDate) / 60_000));
   const totalHours = Math.round(totalMinutes / 60);
+  if (en) return formatRelative(totalMinutes * 60_000);
   if (totalHours >= 24) {
     const days = Math.floor(totalHours / 24);
     const hours = totalHours % 24;
@@ -253,7 +271,8 @@ function eventDurationText(event) {
 function eventRemainingText(event, now = new Date()) {
   if (event.startUnknown || event.milestone || !event.endDate) return "";
   if (now < event.startDate || now >= event.endDate) return "";
-  return `剩余 ${formatRelative(event.endDate - now)}`;
+  const remaining = formatRelative(event.endDate - now);
+  return tt(`剩余 ${remaining}`, `${remaining} left`);
 }
 
 function applyEventVisual(element, event) {
@@ -281,6 +300,7 @@ function formatRelative(milliseconds) {
   const days = Math.floor(value / DAY);
   const hours = Math.floor((value % DAY) / 3_600_000);
   const minutes = Math.floor((value % 3_600_000) / 60_000);
+  if (en) return days ? `${days}d ${hours}h` : hours ? `${hours}h ${minutes}m` : `${minutes}m`;
   if (days > 0) return `${days}天${hours}小时`;
   if (hours > 0) return `${hours}小时${minutes}分`;
   return `${minutes}分钟`;
@@ -292,7 +312,7 @@ function formatCountdown(milliseconds) {
   const hours = Math.floor((value % DAY) / 3_600_000);
   const minutes = Math.floor((value % 3_600_000) / 60_000);
   const seconds = Math.floor((value % 60_000) / 1000);
-  return `${String(days).padStart(2, "0")}天 ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  return `${String(days).padStart(2, "0")}${tt('天', 'd')} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
 function updateCountdownDisplay(milliseconds) {
@@ -320,10 +340,10 @@ function renderDateAxis() {
     cell.style.setProperty("--date-index", index);
     cell.style.setProperty("--date-delay", `${Math.min(index, 24) * 12}ms`);
     cell.innerHTML = `
-      <span class="date-weekday">${["日", "一", "二", "三", "四", "五", "六"][weekday]}</span>
+      <span class="date-weekday">${tt('日一二三四五六', 'SMTWTFS')[weekday]}</span>
       <strong class="date-number"><em>${month}/</em>${day}</strong>
     `;
-    cell.title = `${beijingDate.getUTCFullYear()}年${month}月${day}日`;
+    cell.title = tt(`${beijingDate.getUTCFullYear()}年${month}月${day}日`, beijingDate.toISOString().slice(0, 10));
     elements.dateAxis.appendChild(cell);
   }
 }
@@ -332,7 +352,7 @@ function renderFilters() {
   const availableCategories = categories.filter((category) => (
     !category.overlay && events.some((event) => event.category === category.id)
   ));
-  const options = [{ id: "all", name: "全部日程" }, ...availableCategories];
+  const options = [{ id: "all", name: tt("全部日程", "All") }, ...availableCategories];
   elements.filters.innerHTML = "";
   options.forEach((item) => {
     const button = document.createElement("button");
@@ -368,7 +388,7 @@ function renderTimeline({ animate = !timelineIntroPlayed } = {}) {
     : availableCategories.filter((category) => category.id === activeFilter);
 
   if (visibleCategories.length === 0) {
-    elements.timelineBody.innerHTML = '<div class="timeline-empty"><strong>日程待补充</strong><span>当前筛选范围内暂时没有可展示的日程。</span></div>';
+    elements.timelineBody.innerHTML = `<div class="timeline-empty"><strong>${tt('日程待补充', 'No events')}</strong><span>${tt('当前筛选范围内暂时没有可展示的日程。', 'No events match this filter.')}</span></div>`;
     timelineIntroPlayed = true;
     updateLiveState();
     return;
@@ -436,17 +456,18 @@ function renderTimeline({ animate = !timelineIntroPlayed } = {}) {
         ${event.image ? '<span class="event-image" aria-hidden="true"></span>' : ""}
         <span class="event-art" aria-hidden="true"><b>${event.symbol ?? "◇"}</b></span>
         <span class="event-copy">
-          <strong><span class="event-date-badge${event.startUnknown ? " unknown" : ""}">${eventStartBadgeText(event)}</span><span class="event-name">${event.title}</span> ${relatedText}</strong>
+          <strong><span class="event-date-badge${event.startUnknown ? " unknown" : ""}">${eventStartBadgeText(event)}</span><span class="event-name"></span> ${relatedText}</strong>
           <small>${eventStartShortText(event)}${event.milestone ? ` · ${eventEndShortText(event)}` : ` – ${eventEndShortText(event)}`}</small>
         </span>
         <span class="event-remaining"${remainingText ? "" : " hidden"}>${remainingText}</span>
         ${durationText ? `<span class="event-duration">${durationText}</span>` : ""}
       `;
+      const label = button.querySelector('.event-name');
+      label.textContent = event.title;
       button.title = `${event.title}｜${statusText(event, new Date())}`;
-      if (button.classList.contains('pool-art')) {
-        const label = button.querySelector('.event-name');
-        label.dataset.shortName = event.title.match(/^「([^」]+)」/u)?.[1] || event.title;
-        button.setAttribute('aria-label', `${event.title}，${eventStartText(event)}开启，${eventEndText(event)}结束`);
+      if (en || button.classList.contains('pool-art')) {
+        label.dataset.shortName = event.shortName || event.title.match(/^「([^」]+)」/u)?.[1] || event.title;
+        button.setAttribute('aria-label', en ? `${event.title}, starts ${eventStartText(event)}, ends ${eventEndText(event)}` : `${event.title}，${eventStartText(event)}开启，${eventEndText(event)}结束`);
       }
       eventNodeState.set(button, {
         event, status: statusOf(event, new Date()),
@@ -477,7 +498,7 @@ function renderTimeline({ animate = !timelineIntroPlayed } = {}) {
           updatePin.innerHTML = `
             <span class="event-update-pin__flag">${overlay.symbol || "更"}</span>
             <span class="event-update-pin__copy">
-              <strong>内容更新</strong>
+              <strong>${tt('内容更新', 'Update')}</strong>
               <small>${eventStartShortText(overlay)}</small>
             </span>
           `;
@@ -525,19 +546,19 @@ function updateLiveState() {
     .map((event) => statusOf(event, now));
   document.querySelector("#activeCount").textContent = statuses.filter((status) => status === "live").length;
   document.querySelector("#upcomingCount").textContent = statuses.filter((status) => status === "upcoming").length;
-  document.querySelector("#beijingClock").textContent = `北京时间 ${clockFormatter.format(now)}`;
+  document.querySelector("#beijingClock").textContent = `${tt('北京时间', 'Beijing')} ${clockFormatter.format(now)}`;
 
   const milestones = getMilestones(now);
   const next = milestones[0];
   if (next) {
-    const nextAction = next.event.milestone ? "更新" : next.type === "start" ? "开放" : "结束";
+    const nextAction = next.event.milestone ? tt("更新", "Update") : next.type === "start" ? tt("开放", "Starts") : tt("结束", "Ends");
     document.querySelector("#nextEventName").textContent = `${nextAction} · ${next.event.title}`;
     updateCountdownDisplay(next.date - now);
     document.querySelector("#nextEventAt").textContent = beijingDateFormatter.format(next.date);
   } else {
-    document.querySelector("#nextEventName").textContent = "时间轴内暂无后续节点";
+    document.querySelector("#nextEventName").textContent = tt("时间轴内暂无后续节点", "No upcoming milestones");
     updateCountdownDisplay(0);
-    document.querySelector("#nextEventAt").textContent = "等待后续日程更新";
+    document.querySelector("#nextEventAt").textContent = tt("等待后续日程更新", "Awaiting updates");
   }
 
   updatePhase(now);
@@ -554,20 +575,20 @@ function updatePhase(now) {
   const midpoint = versionStart.getTime() + (versionEnd - versionStart) / 2;
 
   if (now < versionStart) {
-    phaseLabel.textContent = "版本待开放";
-    phaseDescription.textContent = `${formatRelative(versionStart - now)}后版本开启`;
+    phaseLabel.textContent = tt("版本待开放", "Upcoming");
+    phaseDescription.textContent = en ? `Launches in ${formatRelative(versionStart - now)}` : `${formatRelative(versionStart - now)}后版本开启`;
   } else if (!Number.isFinite(versionEnd)) {
-    phaseLabel.textContent = "版本进行中";
-    phaseDescription.textContent = `${currentVersion.title}正在进行`;
+    phaseLabel.textContent = tt("版本进行中", "Live");
+    phaseDescription.textContent = tt(`${currentVersion.title}正在进行`, `${versionName(currentVersion)} is live`);
   } else if (now < midpoint) {
-    phaseLabel.textContent = "版本上半程";
-    phaseDescription.textContent = `${currentVersion.title}正在进行`;
+    phaseLabel.textContent = tt("版本上半程", "First half");
+    phaseDescription.textContent = tt(`${currentVersion.title}正在进行`, `${versionName(currentVersion)} is live`);
   } else if (now < versionEnd) {
-    phaseLabel.textContent = "版本下半程";
-    phaseDescription.textContent = `距离版本收束还有${formatRelative(versionEnd - now)}`;
+    phaseLabel.textContent = tt("版本下半程", "Second half");
+    phaseDescription.textContent = en ? `Ends in ${formatRelative(versionEnd - now)}` : `距离版本收束还有${formatRelative(versionEnd - now)}`;
   } else {
-    phaseLabel.textContent = "版本已收束";
-    phaseDescription.textContent = `${currentVersion.title}历史日程`;
+    phaseLabel.textContent = tt("版本已收束", "Ended");
+    phaseDescription.textContent = tt(`${currentVersion.title}历史日程`, `${versionName(currentVersion)} archive`);
   }
 }
 
@@ -578,11 +599,11 @@ function updateNowLine(now) {
   const beijingNow = new Date(now.getTime() + 8 * 3_600_000);
   const dateLabel = `${beijingNow.getUTCMonth() + 1}/${beijingNow.getUTCDate()}`;
   if (rawOffset < 0) {
-    elements.nowLineLabel.textContent = `现在 ${dateLabel} · 日程前`;
+    elements.nowLineLabel.textContent = tt(`现在 ${dateLabel} · 日程前`, `Now ${dateLabel} · Before schedule`);
   } else if (rawOffset > totalDays) {
-    elements.nowLineLabel.textContent = `现在 ${dateLabel} · 日程后`;
+    elements.nowLineLabel.textContent = tt(`现在 ${dateLabel} · 日程后`, `Now ${dateLabel} · After schedule`);
   } else {
-    elements.nowLineLabel.textContent = `现在 · ${dateLabel}`;
+    elements.nowLineLabel.textContent = `${tt('现在', 'Now')} · ${dateLabel}`;
   }
 }
 
@@ -635,7 +656,7 @@ function renderAgenda(now, milestones = getMilestones(now)) {
   agendaGrid.innerHTML = "";
 
   if (uniqueStarts.length === 0) {
-    agendaGrid.innerHTML = '<article class="agenda-card empty">当前时间轴内暂无后续新增日程</article>';
+    agendaGrid.innerHTML = `<article class="agenda-card empty">${tt('当前时间轴内暂无后续新增日程', 'No new events scheduled.')}</article>`;
     return;
   }
 
@@ -647,11 +668,12 @@ function renderAgenda(now, milestones = getMilestones(now)) {
     applyEventVisual(card, milestone.event);
     card.innerHTML = `
       <div class="agenda-visual" aria-hidden="true"><b>${milestone.event.symbol ?? "◇"}</b></div>
-      <span class="agenda-category">${category.name} / ${category.en}</span>
-      <h3>${milestone.event.title}</h3>
+      <span class="agenda-category">${categoryLabel(category)}</span>
+      <h3></h3>
       <time>${fullDateFormatter.format(milestone.date)}</time>
-      <p>${formatRelative(milestone.date - now)}后${milestone.event.milestone ? "更新" : "开放"}</p>
+      <p>${en ? `${milestone.event.milestone ? 'Updates' : 'Starts'} in ${formatRelative(milestone.date - now)}` : `${formatRelative(milestone.date - now)}后${milestone.event.milestone ? '更新' : '开放'}`}</p>
     `;
+    card.querySelector('h3').textContent = milestone.event.title;
     agendaGrid.appendChild(card);
   });
 }
@@ -672,7 +694,7 @@ function openEventDialog(event) {
     symbol.textContent = event.symbol ?? "◇";
     dialogVisual.replaceChildren(symbol);
   }
-  document.querySelector("#dialogCategory").textContent = `${category.name} / ${category.en}`;
+  document.querySelector("#dialogCategory").textContent = categoryLabel(category);
   document.querySelector("#dialogTitle").textContent = event.title;
   const related = document.querySelector("#dialogRelated");
   related.textContent = event.related ?? "";
@@ -681,6 +703,10 @@ function openEventDialog(event) {
   document.querySelector("#dialogStart").textContent = eventStartText(event);
   document.querySelector("#dialogEnd").textContent = eventEndText(event);
   document.querySelector("#dialogDescription").textContent = event.description;
+  const original = document.querySelector('#originalEvent');
+  original.hidden = !event.original;
+  original.open = false;
+  if (event.original) original.querySelector('p').textContent = [event.original.title, event.original.related, event.original.description, event.original.sourceNote].filter(Boolean).join('\n');
   const sourceNote = document.querySelector("#dialogSourceNote");
   sourceNote.textContent = event.sourceNote ?? (event.follows ? "该日程跟随对应特许寻访同步开放。" : "");
   sourceNote.hidden = !sourceNote.textContent;
@@ -755,7 +781,7 @@ function updateTimelineViewportLayout(labelWidth) {
   setViewportStyle(elements.timeline, "--row-height", `${rowHeight}px`);
   elements.timeline.classList.toggle("compact-rows", compactRows);
   elements.rowHeightRange.value = String(preferredBarHeight ?? Math.max(20, Math.min(120, rowHeight - (compactRows ? 4 : regularGap))));
-  elements.rowHeightValue.textContent = preferredBarHeight === null ? "自动" : `${preferredBarHeight}px`;
+  elements.rowHeightValue.textContent = preferredBarHeight === null ? tt("自动", "Auto") : `${preferredBarHeight}px`;
   elements.autoRowHeight.setAttribute("aria-pressed", String(preferredBarHeight === null));
   elements.verticalPanHint.hidden = laneCount * rowHeight <= availableHeight;
   elements.timeline.classList.toggle("dense-dates", currentDayWidth < 18);
@@ -833,12 +859,12 @@ function updateVisibleEventContent() {
       ? Math.max(visibleStart, Math.min(visibleEnd, barEnd - 13))
       : visibleEnd;
     const visualRoom = visualEnd - visibleStart;
-    const bannerCopySpace = bar.classList.contains('pool-art')
+    const bannerCopySpace = en ? Math.min(180, Math.max(62, visualRoom * 0.76)) : bar.classList.contains('pool-art')
       ? Math.min(112, Math.max(visibleWidth < 120 ? 0 : 82, visualRoom / 2))
       : Math.min(112, visualRoom / 2);
     const bannerWidthLimit = barHeight * (bar.classList.contains("tall-announcement-art") ? 4 : 5.5);
     const visualWidth = bannerArt
-      ? Math.min(visualRoom - bannerCopySpace, bannerWidthLimit)
+      ? Math.max(0, Math.min(visualRoom - bannerCopySpace, bannerWidthLimit))
       : Math.min(visibleWidth * 0.38, characterArt
         ? Math.min(320, Math.max(160, barHeight * 4.8))
         : barHeight * (bar.classList.contains("pool-art") ? 2.8 : 3.2));
@@ -848,7 +874,7 @@ function updateVisibleEventContent() {
       ? Math.max(0, visualInset - hiddenLeft - Math.min(6, visibleWidth * 0.08))
       : visibleWidth;
     const labelLimit = Math.max(20, copyWidth * 0.35);
-    const labelsCollapsed = copyWidth < (bar.classList.contains('pool-art') ? 140 : 100);
+    const labelsCollapsed = copyWidth < (en ? 230 : bar.classList.contains('pool-art') ? 140 : 100);
     const remainingBadge = state.remainingBadge && !state.remainingBadge.hidden ? state.remainingBadge : null;
     const durationBadge = compactRows && remainingBadge ? remainingBadge : state.durationBadge;
     // 标签刚从窄条收起状态恢复时，尺寸仍可能为零，按最大标签宽度预留空间。
@@ -1423,10 +1449,10 @@ function renderVersionMarkers() {
     number.className = "version-flag-number";
     number.textContent = `VER.${String(version.versionNumber || index + 1).padStart(2, "0")}`;
     const title = document.createElement("strong");
-    title.textContent = version.title || "未命名版本";
+    title.textContent = versionName(version);
     const count = document.createElement("span");
     count.className = "version-flag-count";
-    count.textContent = `${Array.isArray(version.pools) ? version.pools.length : 0} 卡池`;
+    count.textContent = `${Array.isArray(version.pools) ? version.pools.length : 0} ${tt('卡池', 'banners')}`;
     const tail = document.createElement("i");
     tail.setAttribute("aria-hidden", "true");
     flag.append(number, title, count, tail);
@@ -1448,7 +1474,8 @@ function renderVersionSwitcher() {
     const number = document.createElement("span");
     number.textContent = `VERSION ${version.versionNumber || "?"}`;
     const title = document.createElement("strong");
-    title.textContent = version.title || "未命名版本";
+    title.textContent = versionName(version);
+    button.title = title.textContent;
     button.append(number, title);
     button.addEventListener("click", () => selectVersion(version.versionKey));
     elements.versionSwitcher.appendChild(button);
@@ -1461,7 +1488,7 @@ function renderVersionSwitcher() {
 }
 
 function updateVersionMetadata() {
-  const title = currentVersion.title || "未命名版本";
+  const title = versionName(currentVersion);
   const versionNumber = currentVersion.versionNumber || "?";
   document.documentElement.dataset.versionTheme = versionThemes.get(currentVersion.versionKey) ?? "launch";
   document.dispatchEvent(new Event("versionthemechange"));
@@ -1472,30 +1499,31 @@ function updateVersionMetadata() {
   const activitiesComplete = currentVersion.content?.activitiesComplete !== false;
 
   elements.versionNumber.textContent = `VERSION ${versionNumber}`;
-  elements.versionTitle.textContent = `「${title}」`;
-  elements.versionStatusLabel.textContent = activitiesComplete ? "版本内容 · 实时日历" : "版本日程 · 活动待补充";
+  elements.versionTitle.textContent = en ? title : `「${title}」`;
+  elements.versionTitle.title = title;
+  elements.versionStatusLabel.textContent = activitiesComplete ? tt("版本内容 · 实时日历", "Live calendar") : tt("版本日程 · 活动待补充", "Partial schedule");
   elements.versionLiveLabel.textContent = endParts
     ? `${startDate} — ${endParts.year}.${endParts.month}.${endParts.day}`
-    : `${startDate} ${startParts.hour}:${startParts.minute} 开启`;
+    : `${en ? 'Starts ' : ''}${startDate} ${startParts.hour}:${startParts.minute}${tt(' 开启', '')}`;
   elements.versionEndDate.textContent = endParts ? `${endParts.month}.${endParts.day}` : "—";
-  elements.versionEndTime.textContent = endParts ? `${endParts.year} · ${endParts.hour}:${endParts.minute}` : "待公布";
+  elements.versionEndTime.textContent = endParts ? `${endParts.year} · ${endParts.hour}:${endParts.minute}` : tt("待公布", "TBA");
   elements.heroWatermark.textContent = String(currentVersion.versionKey || title).replace(/[^a-z0-9]+/giu, " ").trim().toUpperCase();
   elements.activityNotice.hidden = activitiesComplete;
-  elements.activityNotice.querySelector("strong").textContent = "活动整理中";
+  elements.activityNotice.querySelector("strong").textContent = tt("活动整理中", "Partial schedule");
   elements.activityNotice.querySelector("span").textContent = endParts
-    ? "寻访与武库日程已载入，其他活动仍在逐步补充。" : "新版本卡池和活动日程待补充。";
+    ? tt("寻访与武库日程已载入，其他活动仍在逐步补充。", "Banners are listed. More events will follow.") : tt("新版本卡池和活动日程待补充。", "Banners and events will be added when available.");
   const source = fallbackVersions.find((version) => version.versionKey === currentVersion.versionKey)?.sourceMeta?.source;
-  const sourceLabel = `明日方舟：终末地官方 ·「${title}」版本日历`;
+  const sourceLabel = tt(`明日方舟：终末地官方 ·「${title}」版本日历`, `Official CN schedule · ${title}`);
   elements.sourceCredit.hidden = !source;
   elements.sourceCredit.href = source || "#";
-  elements.sourceCredit.querySelector("span").textContent = "官方日历 / OFFICIAL SOURCE";
+  elements.sourceCredit.querySelector("span").textContent = tt("官方日历 / OFFICIAL SOURCE", "OFFICIAL SOURCE");
   elements.sourceCredit.querySelector("strong").textContent = sourceLabel;
-  elements.sourceCredit.querySelector("em").textContent = "查看官方公告与原图 ↗";
+  elements.sourceCredit.querySelector("em").textContent = tt("查看官方公告与原图 ↗", "View CN announcement ↗");
   const infoSource = document.querySelector("#calendarInfoSource");
   infoSource.hidden = elements.sourceCredit.hidden;
   infoSource.href = elements.sourceCredit.href;
   infoSource.textContent = `${sourceLabel} ↗`;
-  elements.calendarNote.textContent = activitiesComplete
+  elements.calendarNote.textContent = en ? 'This calendar follows the CN server in Beijing time (UTC+8). English titles include community translations. Permanent events remain available beyond the version boundary. Check in-game notices for changes.' : activitiesComplete
     ? `页面依据「${title}」版本数据库与已核对活动资料整理；常驻活动条在下一版本分割线收束，仅表示展示范围，内容仍常驻开放。若时间不一致，请以官方公告和游戏内实际时间为准。`
     : `「${title}」的活动日程将陆续补充。跨版本卡池会在无缝总轴中连续展示。`;
 }
@@ -1516,6 +1544,7 @@ function selectVersion(versionKey, { scroll = true, fit = true } = {}) {
 function renderSeamlessCalendar(selectedVersionKey, { scroll = false } = {}) {
   setSeamlessTimelineBounds();
   events = buildSeamlessEvents();
+  if (en) events = events.map(englishEvent);
   activeFilter = "all";
   lastAgendaSignature = "";
   elements.timeline.style.setProperty("--days", totalDays);
@@ -1531,7 +1560,7 @@ function setSyncState(text, state) {
   if (!syncState) return;
   syncState.dataset.state = state;
   const label = syncState.querySelector("span");
-  if (label) label.textContent = text;
+  if (label) label.textContent = en ? englishLabel(text) : text;
 }
 
 async function fetchMainSiteStats(type) {
@@ -1696,8 +1725,8 @@ async function loadMainSiteData() {
     if (applyVersionSnapshot(snapshot)) {
       setSyncState(hasMultiVersionPayload ? "主站版本数据库已同步" : "正在补充历史版本", "synced");
       document.querySelector("#updatedAt").textContent = snapshot.updatedAt
-        ? `${fullDateFormatter.format(new Date(snapshot.updatedAt))} · 数据库修订 ${snapshot.revision}`
-        : `数据库修订 ${snapshot.revision}`;
+        ? `${fullDateFormatter.format(new Date(snapshot.updatedAt))} · ${tt('数据库修订', 'Revision')} ${snapshot.revision}`
+        : `${tt('数据库修订', 'Revision')} ${snapshot.revision}`;
       if (hasMultiVersionPayload) return;
     }
   } catch {
@@ -1731,7 +1760,7 @@ async function loadMainSiteData() {
 }
 
 function init() {
-  document.querySelector("#updatedAt").textContent = "2026-10-31 · 丹青渡官方日程核对";
+  document.querySelector("#updatedAt").textContent = tt("2026-10-31 · 丹青渡官方日程核对", "Local calendar");
   const requested = new URLSearchParams(window.location.search).get("version");
   const initialVersion = versions.find((version) => version.versionKey === requested || version.versionNumber === requested) || latestFallbackVersion;
   renderSeamlessCalendar(initialVersion.versionKey, { scroll: false });
