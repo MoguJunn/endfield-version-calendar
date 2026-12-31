@@ -1462,6 +1462,16 @@ function renderVersionMarkers() {
   window.requestAnimationFrame(updatePinnedVersionFlags);
 }
 
+function fitVersionTitles() {
+  let titles = [...elements.versionSwitcher.querySelectorAll('.version-tab strong')];
+  for (const title of titles) title.style.removeProperty('font-size');
+  // Measure after wrapping. Batch layout reads before writes at each size.
+  for (let percent = 98; percent >= 50 && titles.length; percent -= 2) {
+    titles = titles.filter(title => title.scrollWidth > title.clientWidth || title.scrollHeight > title.clientHeight);
+    for (const title of titles) title.style.fontSize = `${percent}%`;
+  }
+}
+
 function renderVersionSwitcher() {
   elements.versionSwitcher.innerHTML = "";
   versions.forEach((version) => {
@@ -1480,6 +1490,7 @@ function renderVersionSwitcher() {
     button.addEventListener("click", () => selectVersion(version.versionKey));
     elements.versionSwitcher.appendChild(button);
   });
+  fitVersionTitles();
   const selected = elements.versionSwitcher.querySelector(".active");
   if (selected) {
     const offset = selected.getBoundingClientRect().left - elements.versionSwitcher.getBoundingClientRect().left;
@@ -1764,6 +1775,8 @@ function init() {
   const requested = new URLSearchParams(window.location.search).get("version");
   const initialVersion = versions.find((version) => version.versionKey === requested || version.versionNumber === requested) || latestFallbackVersion;
   renderSeamlessCalendar(initialVersion.versionKey, { scroll: false });
+  new ResizeObserver(fitVersionTitles).observe(elements.versionSwitcher);
+  document.fonts.addEventListener('loadingdone', fitVersionTitles);
   setupDragScroll();
   setupMotion();
 

@@ -17,8 +17,30 @@
 html:lang(en) .hero-copy { grid-template-columns: auto minmax(0, auto) minmax(0, 1fr); }
 html:lang(en) .hero h1 { white-space: normal; text-wrap: balance; font-size: clamp(18px, 1.8vw, 28px); }
 html:lang(en) .hero-subline span::after { content: ' · CN (UTC+8)'; }
-html:lang(en) .version-tab { flex: none; max-width: 230px; }
-html:lang(en) .version-tab strong { white-space: normal; line-height: 1.2; text-wrap: balance; }
+.version-switcher .version-tab {
+  flex: 1 0 132px;
+  max-width: 18em;
+  height: 4.2em;
+  padding: 3px 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 2.6em;
+  align-content: center;
+  gap: 2px;
+  text-align: center;
+  font-size: clamp(11px, .75vw, 18px);
+}
+.version-switcher .version-tab span { white-space: nowrap; }
+.version-switcher .version-tab strong {
+  align-self: stretch;
+  min-height: 0;
+  font-size: inherit;
+  line-height: 1.2;
+  white-space: normal;
+  text-wrap: balance;
+  align-content: center;
+  overflow: hidden;
+}
 html:lang(en) .category-label strong { letter-spacing: 0; }
 html:lang(en) .category-label small, html:lang(en) .metric:nth-child(-n+2) small { display: none; }
 html:lang(en) .event-dialog dd { white-space: normal; overflow-wrap: anywhere; }
@@ -31,13 +53,14 @@ html:lang(en) .next-name { min-width: 0; overflow: hidden; text-overflow: ellips
 @media (max-width: 1000px) {
   html:lang(en) .hero-copy { grid-template-columns: auto minmax(0, 1fr); }
   html:lang(en) .source-credit { display: none; }
-  html:lang(en) .version-tab { max-width: 155px; }
+}
+@media (max-width: 900px) {
+  .version-switcher .version-tab { grid-template-rows: 2.6em; height: 36px; flex-basis: 124px; font-size: 11px; }
 }
 @media (max-width: 640px) {
   html:lang(en) .hero h1 { font-size: 17px; }
   html:lang(en) .hero-subline span { letter-spacing: 0; }
   html:lang(en) .filter-button { min-width: fit-content; padding-inline: 4px; }
   html:lang(en) .category-label strong { font-size: 9px; }
-  html:lang(en) .version-tab { max-width: 140px; }
   html:lang(en) .event-dialog dl { grid-template-columns: 1fr; }
 }
