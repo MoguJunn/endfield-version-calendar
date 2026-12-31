@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import { createEventsHandler } from "../api/v1/events.js";
 import { createMemoryRateLimiter } from "../api/_lib/rate-limit.js";
+import { fallbackVersions } from "../lib/calendar-core.js";
+import { languages } from "../lib/messages.js";
 
 const fixtureCalendar = {
   source: { mode: "origin", partial: false, updatedAt: null },
@@ -104,6 +106,112 @@ test("默认 all 与逗号分类返回稳定 v1 数据结构", async () => {
   assert.equal(body.data.events.length, 2);
   assert.deepEqual(body.meta.filters.categories, ["limited", "operator"]);
   assert.equal(body.source.mode, "origin");
+});
+
+const bundledHandler = () => makeHandler({
+  loadCalendarImpl: async () => ({ ...fixtureCalendar, versions: fallbackVersions }),
+  now: () => new Date("2027-01-10T00:00:00+08:00"),
+});
+
+async function query(handler, params, status = 200) {
+  const response = createResponse();
+  await handler({ method: "GET", url: `/api/v1/events?${params}`, headers: { "accept-language": "ko-KR" } }, response);
+  assert.equal(response.statusCode, status, params);
+  return { ...JSON.parse(response.body), response };
+}
+
+test("不指定语言保留中文 v1 响应，14 种语言仅改变展示字段", async () => {
+  const handler = bundledHandler();
+  const baseline = await query(handler, "");
+  assert.equal(baseline.response.getHeader("content-language"), "zh-CN");
+  assert.equal(baseline.data.versions.at(-1).title, "苍白的终结者");
+  assert.deepEqual(baseline.meta.filters, { version: "all", categories: ["all"], status: "all", from: null, to: null });
+  assert.ok(!("shortName" in baseline.data.events[0]));
+  for (const lang of Object.keys(languages)) {
+    const { data, meta, response } = await query(handler, `lang=${lang}`);
+    assert.equal(response.getHeader("content-language"), lang === "zh" ? "zh-CN" : lang);
+    assert.equal(meta.filters.lang, lang);
+    assert.equal(meta.total, baseline.meta.total);
+    for (const [i, event] of data.events.entries()) {
+      const source = baseline.data.events[i];
+      const { title, description, startLabel, endLabel } = source;
+      assert.ok(event.title && event.shortName && event.categoryLabel && event.statusLabel, `${lang} ${event.id}`);
+      assert.deepEqual(event.original, lang === "zh" ? undefined : { title, description, startLabel, endLabel });
+      for (const key of Object.keys(source)) {
+        if (!["title", "description", "startLabel", "endLabel"].includes(key)) assert.deepEqual(event[key], source[key], key);
+      }
+    }
+    assert.deepEqual(data.versions.at(-1).original, lang === "zh" ? undefined : { title: "苍白的终结者" });
+  }
+  assert.deepEqual((await query(handler, "")).data, baseline.data);
+});
+
+test("地区码与版本、分类、状态、卡池期次和时间范围组合查询", async () => {
+  const handler = bundledHandler();
+  const ja = await query(handler, "version=9&lang=ja-JP&category=operator&poolKind=reconstruction&extraSeriesPhase=1&status=upcoming&from=2027-02-01T00:00:00Z&to=2027-02-02T00:00:00Z");
+  assert.equal(ja.meta.filters.lang, "ja");
+  assert.equal(ja.meta.filters.extraSeriesPhase, 1);
+  assert.equal(ja.meta.filters.poolKind, "reconstruction");
+  assert.equal(ja.data.versions[0].title, "蒼白の終焉");
+  assert.deepEqual(ja.data.events.map(e => e.id), ["pale-pool-zhuang"]);
+  assert.match(ja.data.events[0].title, /#1/);
+  assert.equal(ja.data.events[0].statusLabel, "開催予定");
+  const ko = await query(handler, "version=version-9&lang=ko_KR&poolKind=standard&category=arsenal");
+  assert.equal(ko.data.versions[0].title, "창백의 종말");
+  assert.equal(ko.meta.total, 2);
+  for (const event of ko.data.events) {
+    assert.equal(event.end, null);
+    assert.match(event.endLabel, /3번째/);
+    assert.match(event.original.endLabel, /第 3 次特许寻访/);
+  }
+  assert.equal((await query(handler, "lang=zh-Hant-HK&version=9")).data.versions[0].title, "蒼白的終結者");
+  assert.equal((await query(handler, "version=9&extraSeriesPhase=2")).meta.total, 0);
+  assert.equal((await query(handler, "version=9&lang=en-US")).data.versions[0].title, "The Pallid's End");
+});
+
+test("单查后续版本时保留跨版武库轮换说明，正式日期优先", async () => {
+  const pool = { poolId: "weaponbox_1_8_1", name: "引航申领", type: "arsenal", startsAt: "2027-01-07T04:00:00Z", endsAt: null };
+  const version = { versionKey: "version-10", versionNumber: "10", title: "M3与Maze（白日梦）", startsAt: "2027-02-18T12:00:00+08:00", endsAt: null, pools: [pool] };
+  const handler = makeHandler({ loadCalendarImpl: async () => ({ ...fixtureCalendar, versions: [version] }) });
+  for (const [lang, text] of [["zh", /第 3 次/], ["en", /third Chartered/], ["ko", /3번째/]]) {
+    const { data } = await query(handler, `version=10&lang=${lang}`);
+    assert.equal(data.versions[0].endsAt, null);
+    assert.equal(data.events[0].end, null);
+    assert.equal(data.events[0].permanent, false);
+    assert.match(data.events[0].endLabel, text);
+  }
+  pool.endsAt = "2027-03-10T04:00:00Z";
+  const { data } = await query(handler, "version=10&lang=en");
+  assert.equal(data.events[0].end, pool.endsAt);
+  assert.equal(data.events[0].endLabel, null);
+});
+
+test("译文缺失时保留原文，中文对照不含内部属性", async () => {
+  const handler = makeHandler({ loadCalendarImpl: async () => ({ ...fixtureCalendar, versions: [{
+    ...fixtureCalendar.versions[0], versionKey: "version-99", versionNumber: "99",
+    content: { events: [{ ...fixtureCalendar.versions[0].content.events[0], description: "待翻译" }] },
+  }] }) });
+  const { data } = await query(handler, "lang=fr");
+  assert.equal(data.versions[0].title, "测试版本");
+  assert.equal(data.events[0].title, "进行中");
+  assert.equal(data.events[0].description, "待翻译");
+  assert.doesNotMatch(JSON.stringify(data), /private-user|startDate|lane/);
+});
+
+test("非法语言、卡池类型和期次在访问上游前返回不可缓存的 400", async () => {
+  let reads = 0;
+  const handler = makeHandler({ loadCalendarImpl: async () => { reads++; return fixtureCalendar; } });
+  for (const [params, code] of [
+    ["lang=xx", "INVALID_LANGUAGE"], ["lang=ja-", "INVALID_LANGUAGE"], ["lang=zh,ko", "INVALID_LANGUAGE"],
+    ["lang=", "EMPTY_PARAMETER"], ["lang=en&lang=ja", "DUPLICATE_PARAMETER"], ["poolKind=limited", "INVALID_POOL_KIND"],
+    ["extraSeriesPhase=0", "INVALID_SERIES_PHASE"], ["extraSeriesPhase=1.5", "INVALID_SERIES_PHASE"],
+    ["extraSeriesPhase=9007199254740992", "INVALID_SERIES_PHASE"],
+  ]) {
+    const { error, response } = await query(handler, params, 400);
+    assert.equal(error.details[0].code, code);
+    assert.equal(response.getHeader("cache-control"), "no-store");
+  }
+  assert.equal(reads, 0);
 });
 
 test("不存在的版本返回结构化 400", async () => {

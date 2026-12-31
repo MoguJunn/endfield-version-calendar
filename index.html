@@ -282,14 +282,17 @@
             </article>
             <article class="api-example-card">
               <span>调用示例</span>
-              <code>fetch("https://ef-cal.mogujun.icu/api/v1/events?version=5&amp;status=live")</code>
-              <p>按 Version 5 和“进行中”状态筛选活动。</p>
+              <code id="apiExample">fetch("https://ef-cal.mogujun.icu/api/v1/events?version=9&amp;category=operator&amp;lang=zh")</code>
+              <p><span>版本</span> 9 · <span>干员寻访</span> · <span id="apiExampleLanguage">简体中文</span></p>
             </article>
           </div>
 
           <div class="api-parameter-list" aria-label="API 查询参数">
+            <span><code>lang</code> 语言 · 14</span>
             <span><code>version</code> 版本号或版本键</span>
             <span><code>category</code> 一个或多个活动分类</span>
+            <span><code>poolKind</code> standard / reconstruction</span>
+            <span><code>extraSeriesPhase</code> 1, 2, …</span>
             <span><code>status</code> upcoming / live / ended</span>
             <span><code>from / to</code> 带时区的时间范围</span>
           </div>

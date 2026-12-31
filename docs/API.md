@@ -17,17 +17,19 @@ GET https://ef-cal.mogujun.icu/api/v1/events
 ## 快速调用
 
 ```bash
-curl "https://ef-cal.mogujun.icu/api/v1/events?version=5&status=live"
+curl "https://ef-cal.mogujun.icu/api/v1/events?version=9&lang=ja&poolKind=reconstruction&extraSeriesPhase=1"
 ```
 
 ```js
 const response = await fetch(
-  "https://ef-cal.mogujun.icu/api/v1/events?category=operator,limited&status=upcoming",
+  "https://ef-cal.mogujun.icu/api/v1/events?version=9&category=operator,arsenal&lang=ko",
 );
 const payload = await response.json();
 
 if (!payload.success) throw new Error(payload.error.message);
-console.log(payload.data.events);
+for (const event of payload.data.events) {
+  console.log(event.title, event.statusLabel, event.original?.title);
+}
 ```
 
 接口不使用 Cookie 或 API Key，并返回 `Access-Control-Allow-Origin: *`，因此浏览器、服务端程序和命令行工具均可直接调用。
@@ -36,15 +38,28 @@ console.log(payload.data.events);
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
+| `lang` | 省略即简中 | 返回指定语言的展示文案，支持下列 14 种语言 |
 | `version` | `all` | `all`、版本键（如 `version-5`）或版本号（如 `5`） |
 | `category` | `all` | 逗号分隔的 `operator`、`arsenal`、`permanent`、`limited`、`update` |
+| `poolKind` | `all` | `standard` 只选普通池，`reconstruction` 只选重构池，`all` 包括无类型的活动 |
+| `extraSeriesPhase` | 不限 | 重构期次，十进制正整数，例如 `1`。未标注期次的卡池不匹配 |
 | `status` | `all` | `all`、`upcoming`、`live`、`ended` |
 | `from` | 无 | ISO 8601 时间；返回与 `[from, to)` 相交的事件 |
 | `to` | 无 | ISO 8601 时间；返回与 `[from, to)` 相交的事件 |
 
 `category` 可以组合，例如 `?category=operator,arsenal`。时间筛选采用区间相交语义，而不是只比较开始时间。没有确定结束时间的常驻活动会被视为持续开放；单次更新节点只在其发生时刻与查询区间相交。
 
-参数非法、版本不存在或 `from` 晚于 `to` 时返回 HTTP `400`，不会静默忽略。
+各条件取交集。参数非法、重复、为空、版本不存在或 `from` 不早于 `to` 时返回 HTTP `400`。条件合法但无匹配时返回 `200` 和空事件列表。
+
+### 指定语言
+
+支持 `zh` 简体中文、`en` 英语、`ja` 日语、`ko` 韩语、`zh-TW` 繁体中文、`es` 西班牙语、`pt` 葡萄牙语、`fr` 法语、`de` 德语、`ru` 俄语、`it` 意大利语、`id` 印度尼西亚语、`th` 泰语、`vi` 越南语。每次请求只选一种语言。大小写不敏感，支持 `ja-JP`、`ko_KR`、`pt-BR` 等地区写法。`zh-Hant`、`zh-HK`、`zh-MO` 归为 `zh-TW`，显式 `zh-Hans` 归为 `zh`。
+
+- 不传 `lang` 时保留原有 v1 简中响应结构，不读取 `Accept-Language`。传入 `lang=zh` 也会增加展示标签。
+- `meta.filters.lang` 返回规范化代码。成功响应头 `Content-Language` 采用相同代码，简中使用 `zh-CN`。缓存应区分完整查询字符串。
+- `data.versions[].title` 以及 `data.events[]` 的 `title`、`description`、`startLabel` 和 `endLabel` 随语言切换。非简中请求在对应对象的 `original` 内保留上述字段的简中原文。`related`、`sourceNote`、素材信息和错误提示保留原文。
+- 所有语言沿用国服时间和 `Asia/Shanghai` 时区。用 `id`、`versionKey`、`poolId` 关联记录，用 `category` 和 `status` 判断分类与状态。各语言的名称和摘要含非官方翻译，缺译时使用已有英文或中文原文。
+- `data.versions[].sourceMeta.nameEn` 和活动的 `nameEn` 表示主站提供的英文名，不随语言改变。`activitiesComplete` 为 `false` 表示该版活动尚未收录完整，`endsAt` 可为 `null`。
 
 ## 成功响应
 
@@ -91,7 +106,7 @@ console.log(payload.data.events);
 
 主站公开版本快照中的 `pools`，或回退目录 `pool_catalog` 的数据库卡池记录，提供权威的 `startsAt` / `endsAt`。这些值优先于本地活动及远端 `content.events` 的时间，包含明确的 `null`：
 
-- `endsAt: null` 保留为事件的 `end: null`，不补回本地日期或相对结束规则。
+- `endsAt: null` 保留为事件的 `end: null`。第九版「引航申领」和「粲然申领」在尚无具体截止时间时保留 `endLabel` 中的第三期特许寻访结束规则。请用 `permanent` 判断常驻，避免将这两期武库误判为常驻。
 - `startsAt: null` 不使用本地日期虚构时间轴位置，该卡池暂不出现在最终事件列表。
 - 时间字段缺失与明确的 `null` 不同，缺失时可使用对应活动备份值。
 - 没有对应数据库卡池时，保留现有本地日历及远端活动备份规则；远端活动携带 `poolId` 不代表它就是数据库卡池记录。
@@ -107,6 +122,9 @@ console.log(payload.data.events);
 | `poolId` | 对应主站卡池 ID；非卡池活动为 `null` |
 | `category` | 活动分类 |
 | `title` | 活动标题 |
+| `shortName` | 指定 `lang` 时返回的短标题，可用于紧凑布局 |
+| `categoryLabel` / `statusLabel` | 指定 `lang` 时返回的分类及状态显示名 |
+| `original` | 非简中请求的原始中文文案，包含 `title`、`description`、`startLabel` 和 `endLabel` |
 | `related` | 配套签到、作战演练等关联内容 |
 | `start` / `end` | ISO 8601 时间；未知或开放式结束为 `null` |
 | `status` | `upcoming`、`live` 或 `ended` |
@@ -136,8 +154,8 @@ console.log(payload.data.events);
   "apiVersion": "1",
   "error": {
     "code": "INVALID_QUERY",
-    "message": "from 不能晚于 to",
-    "details": null
+    "message": "查询参数无效",
+    "details": [{ "parameter": "poolKind", "code": "INVALID_POOL_KIND", "message": "poolKind 必须是 all、standard 或 reconstruction", "value": "limited" }]
   }
 }
 ```
@@ -149,7 +167,9 @@ console.log(payload.data.events);
 | `429` | 同一客户端在限速窗口内请求过多 |
 | `500` | 服务端发生无法通过本地数据恢复的错误 |
 
-上游主站超时或暂时不可用通常不会返回 `502`；接口会使用仓库内置数据并通过 `source.mode: "fallback"` 明确告知调用方。
+语言、卡池类型和重构期次校验失败时，`error.details[].code` 分别为 `INVALID_LANGUAGE`、`INVALID_POOL_KIND` 和 `INVALID_SERIES_PHASE`。空值和重复参数分别为 `EMPTY_PARAMETER` 和 `DUPLICATE_PARAMETER`。
+
+上游主站超时或暂时不可用时，接口会尝试使用仓库内置数据并通过 `source.mode` 告知调用方。
 
 ## 请求频率限制
 

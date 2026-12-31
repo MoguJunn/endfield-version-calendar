@@ -6,12 +6,16 @@ import {
   serializePublicEvent,
   serializePublicVersion,
 } from "../../lib/calendar-core.js";
+import { createCalendarLocale } from "../../lib/calendar-locale.js";
+import { languageCode, message } from "../../lib/locale.js";
+import { languages } from "../../lib/messages.js";
 import { loadCalendar } from "../_lib/calendar-service.js";
 import { createMemoryRateLimiter, getRequesterKey } from "../_lib/rate-limit.js";
 
 const ALLOWED_CATEGORIES = new Set(categories.map((category) => category.id));
 const ALLOWED_STATUSES = new Set(["upcoming", "live", "ended"]);
-const ALLOWED_PARAMETERS = new Set(["version", "category", "status", "from", "to"]);
+const ALLOWED_PARAMETERS = new Set(["version", "category", "status", "from", "to", "lang", "poolKind", "extraSeriesPhase"]);
+const LANGUAGE_TAG = /^[a-z]{2}(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|\d{3}))?$/iu;
 const RFC3339_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/u;
 
 function setCommonHeaders(response) {
@@ -78,6 +82,19 @@ function parseQuery(request) {
   if (filters.status !== "all" && !ALLOWED_STATUSES.has(filters.status)) {
     details.push({ parameter: "status", code: "INVALID_STATUS", message: "status 必须是 all、upcoming、live、ended 之一", value: filters.status });
   }
+  if (filters.lang) {
+    const lang = LANGUAGE_TAG.test(filters.lang) && languageCode(filters.lang);
+    if (lang) filters.lang = lang;
+    else details.push({ parameter: "lang", code: "INVALID_LANGUAGE", message: `支持的语言为 ${Object.keys(languages).join("、")}`, value: filters.lang });
+  }
+  if (filters.poolKind && !["all", "standard", "reconstruction"].includes(filters.poolKind)) {
+    details.push({ parameter: "poolKind", code: "INVALID_POOL_KIND", message: "poolKind 必须是 all、standard 或 reconstruction", value: filters.poolKind });
+  }
+  if (filters.extraSeriesPhase) {
+    const phase = Number(filters.extraSeriesPhase);
+    if (/^[1-9]\d*$/u.test(filters.extraSeriesPhase) && Number.isSafeInteger(phase)) filters.extraSeriesPhase = phase;
+    else details.push({ parameter: "extraSeriesPhase", code: "INVALID_SERIES_PHASE", message: "extraSeriesPhase 必须是正整数", value: filters.extraSeriesPhase });
+  }
   for (const key of ["from", "to"]) {
     if (filters[key] && (!RFC3339_PATTERN.test(filters[key]) || !Number.isFinite(Date.parse(filters[key])))) {
       details.push({ parameter: key, code: "INVALID_DATETIME", message: `${key} 必须是带时区的 RFC 3339 时间`, value: filters[key] });
@@ -93,6 +110,33 @@ function parseQuery(request) {
 function resolveVersionFilter(value, versions) {
   if (!value || value === "all") return null;
   return versions.find((version) => version.versionKey === value || String(version.versionNumber) === value) || null;
+}
+
+// Localize only serialized display fields. Never expose the UI translator's full original record.
+async function localizeResponse(lang, versions, events) {
+  const { versionName, translateEvent } = await createCalendarLocale(lang);
+  const categoryKeys = { operator: "Operators", arsenal: "Arsenal", permanent: "Permanent", limited: "Limited", update: "Updates" };
+  const categoryLabels = Object.fromEntries(categories.map(({ id, name }) => [id, lang === "zh" ? name : message(lang, categoryKeys[id])]));
+  const statusLabels = lang === "zh" ? { live: "进行中", upcoming: "即将开始", ended: "已结束" }
+    : { live: message(lang, "Live"), upcoming: message(lang, "Upcoming"), ended: message(lang, "Ended") };
+  for (const version of versions) {
+    if (lang !== "zh") version.original = { title: version.title };
+    version.title = versionName(version);
+  }
+  for (const event of events) {
+    const translated = translateEvent(event);
+    if (lang !== "zh") {
+      const { title, description, startLabel, endLabel } = event;
+      event.original = { title, description, startLabel, endLabel };
+      event.title = translated.title;
+      event.description = translated.description || description;
+      event.startLabel = translated.startLabel;
+      event.endLabel = translated.endLabel;
+    }
+    event.shortName = translated.shortName || event.title.match(/^「([^」]+)」/u)?.[1] || event.title;
+    event.categoryLabel = categoryLabels[event.category];
+    event.statusLabel = statusLabels[event.status];
+  }
 }
 
 function requestOrigin(request) {
@@ -183,15 +227,17 @@ export function createEventsHandler({
         ? buildEventsForVersion(selectedVersion).map((event) => ({ ...event, versionKey: selectedVersion.versionKey }))
         : buildSeamlessEvents(calendar.versions);
       const events = filterEvents(sourceEvents, eventFilters, { now: generatedAt })
-        .map((event) => serializePublicEvent(event, { now: generatedAt, baseUrl: publicBaseUrl }));
+        .map((event) => serializePublicEvent(event, { now: generatedAt, baseUrl: publicBaseUrl }))
+        .filter((event) => (!filters.poolKind || filters.poolKind === "all" || event.poolKind === filters.poolKind)
+          && (!filters.extraSeriesPhase || (event.poolKind === "reconstruction" && event.extraSeriesPhase === filters.extraSeriesPhase)));
       const publicVersions = (selectedVersion ? [selectedVersion] : calendar.versions).map(serializePublicVersion);
+      if (filters.lang) await localizeResponse(filters.lang, publicVersions, events);
       const normalizedFilters = {
+        ...filters,
         version: selectedVersion?.versionKey || "all",
         categories: filters.categories.length > 0 ? filters.categories : ["all"],
-        status: filters.status,
-        from: filters.from,
-        to: filters.to,
       };
+      response.setHeader("Content-Language", !filters.lang || filters.lang === "zh" ? "zh-CN" : filters.lang);
       const cacheControl = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
       response.setHeader("Cache-Control", cacheControl);
       response.setHeader("CDN-Cache-Control", cacheControl);

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Endfield Version Calendar API",
-    "version": "1.0.0",
-    "description": "《明日方舟：终末地》非官方版本活动日历公开 API。"
+    "version": "1.1.0",
+    "description": "《明日方舟：终末地》非官方国服版本日历。支持 14 种显示语言，时区固定为 Asia/Shanghai。省略 lang 时保留 v1 简中响应格式。"
   },
   "servers": [
     {
@@ -17,6 +17,25 @@
         "summary": "获取最终合并后的版本活动",
         "operationId": "getCalendarEvents",
         "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "description": "显示语言。推荐 zh、en、ja、ko、zh-TW、es、pt、fr、de、ru、it、id、th、vi。也可带文字和地区码，如 ja-JP、zh-Hant-HK。省略时返回原有简中字段。指定时增加短标题和分类、状态标签，非简中还附 original。部分译文为社区翻译，缺译时使用英文或简中。",
+            "schema": { "type": "string", "pattern": "^(?:[zZ][hH]|[eE][nNsS]|[jJ][aA]|[kK][oO]|[pP][tT]|[fF][rR]|[dD][eE]|[rR][uU]|[iI][tTdD]|[tT][hH]|[vV][iI])(?:[-_][a-zA-Z]{4})?(?:[-_](?:[a-zA-Z]{2}|[0-9]{3}))?$" },
+            "example": "ja"
+          },
+          {
+            "name": "poolKind",
+            "in": "query",
+            "description": "按卡池类型筛选。all 不限类型，standard 为普通池，reconstruction 为重构池。",
+            "schema": { "$ref": "#/components/schemas/PoolKindFilter", "default": "all" }
+          },
+          {
+            "name": "extraSeriesPhase",
+            "in": "query",
+            "description": "只返回指定重构期次的卡池，未维护期次的记录不匹配。",
+            "schema": { "$ref": "#/components/schemas/SeriesPhase" }
+          },
           {
             "name": "version",
             "in": "query",
@@ -58,6 +77,7 @@
               "Access-Control-Allow-Origin": {
                 "schema": { "type": "string", "const": "*" }
               },
+              "Content-Language": { "description": "规范化显示语言，简中为 zh-CN。", "schema": { "type": "string" } },
               "Cache-Control": { "schema": { "type": "string" } }
             },
             "content": {
@@ -118,6 +138,9 @@
   },
   "components": {
     "schemas": {
+      "Language": { "type": "string", "enum": ["zh", "en", "ja", "ko", "zh-TW", "es", "pt", "fr", "de", "ru", "it", "id", "th", "vi"] },
+      "PoolKindFilter": { "type": "string", "enum": ["all", "standard", "reconstruction"] },
+      "SeriesPhase": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
       "Source": {
         "type": "object",
         "required": ["mode", "partial", "updatedAt"],
@@ -135,10 +158,14 @@
           "versionNumber": { "type": "string" },
           "revision": { "type": "integer" },
           "title": { "type": "string" },
+          "original": {
+            "description": "非简中请求的中文版本名。",
+            "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } }
+          },
           "startsAt": { "type": "string", "format": "date-time" },
           "endsAt": { "type": ["string", "null"], "format": "date-time" },
           "activitiesComplete": { "type": "boolean" },
-          "sourceMeta": { "type": "object", "additionalProperties": true }
+          "sourceMeta": { "type": "object", "properties": { "nameEn": { "type": ["string", "null"], "description": "主站提供的英文版本名" } }, "additionalProperties": true }
         }
       },
       "Event": {
@@ -155,6 +182,19 @@
             "enum": ["operator", "arsenal", "permanent", "limited", "update"]
           },
           "title": { "type": "string" },
+          "shortName": { "type": "string", "description": "指定 lang 时返回的短标题。" },
+          "categoryLabel": { "type": "string", "description": "指定 lang 时返回的分类名称。" },
+          "statusLabel": { "type": "string", "description": "指定 lang 时返回的状态名称。" },
+          "original": {
+            "type": "object", "description": "非简中请求的原始中文文案。related 和 sourceNote 始终保留原文。",
+            "required": ["title", "description", "startLabel", "endLabel"],
+            "properties": {
+              "title": { "type": "string" },
+              "description": { "type": ["string", "null"] },
+              "startLabel": { "type": ["string", "null"] },
+              "endLabel": { "type": ["string", "null"] }
+            }
+          },
           "nameEn": { "type": "string", "description": "主站提供的卡池英文名，不含期次和类型后缀。无译名时省略。" },
           "related": { "type": ["string", "null"] },
           "start": { "type": "string", "format": "date-time" },
@@ -208,7 +248,21 @@
             "required": ["total", "filters"],
             "properties": {
               "total": { "type": "integer", "minimum": 0 },
-              "filters": { "type": "object", "additionalProperties": true }
+              "warnings": { "type": "array", "items": { "type": "string" } },
+              "filters": {
+                "type": "object",
+                "description": "应用的筛选条件。lang、poolKind、extraSeriesPhase 仅在显式传入时返回。",
+                "properties": {
+                  "lang": { "$ref": "#/components/schemas/Language" },
+                  "poolKind": { "$ref": "#/components/schemas/PoolKindFilter" },
+                  "extraSeriesPhase": { "$ref": "#/components/schemas/SeriesPhase" },
+                  "version": { "type": "string" },
+                  "categories": { "type": "array", "items": { "type": "string" } },
+                  "status": { "type": "string" },
+                  "from": { "type": ["string", "null"], "format": "date-time" },
+                  "to": { "type": ["string", "null"], "format": "date-time" }
+                }
+              }
             }
           }
         }

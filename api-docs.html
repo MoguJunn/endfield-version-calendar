@@ -79,15 +79,18 @@
           <p class="section-label">02 / QUICK START</p>
           <h2>快速调用</h2>
           <h3>命令行</h3>
-          <pre><code>curl "https://ef-cal.mogujun.icu/api/v1/events?version=5&amp;status=live"</code></pre>
+          <pre><code>curl "https://ef-cal.mogujun.icu/api/v1/events?version=9&amp;lang=ja&amp;poolKind=reconstruction&amp;extraSeriesPhase=1"</code></pre>
+          <p><a href="/api/v1/events?version=9&amp;lang=ja&amp;poolKind=reconstruction&amp;extraSeriesPhase=1" target="_blank" rel="noopener noreferrer">查看第九版第 1 期重构池的日语响应 ↗</a></p>
           <h3>浏览器 JavaScript</h3>
           <pre><code>const response = await fetch(
-  "https://ef-cal.mogujun.icu/api/v1/events?category=operator,limited&amp;status=upcoming",
+  "https://ef-cal.mogujun.icu/api/v1/events?version=9&amp;category=operator,arsenal&amp;lang=ko",
 );
 const payload = await response.json();
 
 if (!payload.success) throw new Error(payload.error.message);
-console.log(payload.data.events);</code></pre>
+for (const event of payload.data.events) {
+  console.log(event.title, event.statusLabel, event.original?.title);
+}</code></pre>
         </section>
 
         <section id="parameters">
@@ -97,7 +100,10 @@ console.log(payload.data.events);</code></pre>
             <table>
               <thead><tr><th>参数</th><th>默认值</th><th>说明</th></tr></thead>
               <tbody>
+                <tr><td><code>lang</code></td><td>简体中文</td><td>指定一种显示语言。省略时保留原有响应结构。</td></tr>
                 <tr><td><code>version</code></td><td><code>all</code></td><td><code>all</code>、版本键（如 <code>version-5</code>）或版本号（如 <code>5</code>）</td></tr>
+                <tr><td><code>poolKind</code></td><td><code>all</code></td><td><code>standard</code> 普通池、<code>reconstruction</code> 重构池。<code>all</code> 包括未标注类型的活动。</td></tr>
+                <tr><td><code>extraSeriesPhase</code></td><td>不限</td><td>重构系列期次，十进制正整数。仅匹配已标注该期次的重构池。</td></tr>
                 <tr><td><code>category</code></td><td><code>all</code></td><td>逗号分隔的 <code>operator</code>、<code>arsenal</code>、<code>permanent</code>、<code>limited</code>、<code>update</code></td></tr>
                 <tr><td><code>status</code></td><td><code>all</code></td><td><code>all</code>、<code>upcoming</code>、<code>live</code>、<code>ended</code></td></tr>
                 <tr><td><code>from</code></td><td>无</td><td>带时区的 RFC 3339 时间；查询区间起点（包含）</td></tr>
@@ -107,6 +113,10 @@ console.log(payload.data.events);</code></pre>
           </div>
           <p><code>category</code> 可以组合，例如 <code>?category=operator,arsenal</code>。时间筛选采用区间相交语义，而不是只比较活动开始时间。</p>
           <p>没有确定结束时间的常驻活动会被视为持续开放；单次更新节点只在其发生时刻与查询区间相交。参数非法、版本不存在或 <code>from</code> 不早于 <code>to</code> 时返回 HTTP 400。</p>
+          <h3 id="languages">指定语言</h3>
+          <p>使用 <code>lang</code> 选择简体中文 <code>zh</code>、英语 <code>en</code>、日语 <code>ja</code>、韩语 <code>ko</code>、繁体中文 <code>zh-TW</code>、西班牙语 <code>es</code>、葡萄牙语 <code>pt</code>、法语 <code>fr</code>、德语 <code>de</code>、俄语 <code>ru</code>、意大利语 <code>it</code>、印度尼西亚语 <code>id</code>、泰语 <code>th</code> 或越南语 <code>vi</code>。</p>
+          <p>也支持 <code>ja-JP</code>、<code>ko_KR</code> 等地区写法。<code>zh-Hant</code>、<code>zh-HK</code>、<code>zh-MO</code> 对应繁中。语言不随浏览器请求头变化。指定语言后可在 <code>meta.filters.lang</code> 查看规范化代码，成功响应的 <code>Content-Language</code> 头中简中写作 <code>zh-CN</code>。</p>
+          <p>版本名、活动标题、摘要和起止说明随语言切换，仍按国服北京时间计算。部分名称和摘要为非官方翻译，缺译时使用英文或中文原文。关联说明、来源备注、素材信息和错误提示保留原文。</p>
         </section>
 
         <section id="success">
@@ -155,6 +165,7 @@ console.log(payload.data.events);</code></pre>
         <section id="fields">
           <p class="section-label">05 / EVENT FIELDS</p>
           <h2>事件字段</h2>
+          <p>版本列表 <code>data.versions</code> 中的 <code>title</code> 为显示名称，非简中时 <code>original.title</code> 保留中文。<code>sourceMeta.nameEn</code> 为主站英文名。<code>activitiesComplete</code> 表示活动是否收录完整，<code>endsAt</code> 可为空。</p>
           <div class="table-scroll">
             <table>
               <thead><tr><th>字段</th><th>说明</th></tr></thead>
@@ -164,6 +175,11 @@ console.log(payload.data.events);</code></pre>
                 <tr><td><code>poolId</code></td><td>对应主站卡池 ID；非卡池活动为 <code>null</code></td></tr>
                 <tr><td><code>category</code></td><td>活动分类</td></tr>
                 <tr><td><code>title</code> / <code>related</code></td><td>活动标题及配套签到、作战演练等关联内容</td></tr>
+                <tr><td><code>nameEn</code></td><td>主站提供的卡池英文名，缺失时省略</td></tr>
+                <tr><td><code>shortName</code></td><td>指定语言时返回的短标题</td></tr>
+                <tr><td><code>categoryLabel</code> / <code>statusLabel</code></td><td>指定语言时返回的分类与状态名称，程序判断仍使用 <code>category</code> 和 <code>status</code></td></tr>
+                <tr><td><code>original</code></td><td>非简中请求的原始中文文案，包含 <code>title</code>、<code>description</code>、<code>startLabel</code> 和 <code>endLabel</code></td></tr>
+                <tr><td><code>extraSeriesPhase</code></td><td>重构系列期次。未维护时为 <code>null</code></td></tr>
                 <tr><td><code>start</code> / <code>end</code></td><td>ISO 8601 时间；未知或开放式结束为 <code>null</code></td></tr>
                 <tr><td><code>status</code></td><td><code>upcoming</code>、<code>live</code> 或 <code>ended</code></td></tr>
                 <tr><td><code>startUnknown</code></td><td><code>start</code> 是否仅为时间轴定位锚点</td></tr>
@@ -179,11 +195,13 @@ console.log(payload.data.events);</code></pre>
           <p>排轨位置、浏览器 <code>Date</code> 对象和数据库管理字段不会公开。</p>
           <p><code>poolKind</code> 区分普通卡池（standard）与重构卡池（reconstruction）；重构池仍归属 operator / arsenal 分类。</p>
           <p><code>displayEnd</code> 仅限制常驻活动条在下一版本分割线处收束，不代表内容关闭，不参与状态或时间筛选。真实结束时间以 <code>end</code> 为准。</p>
+          <p>请用 <code>permanent</code> 判断常驻。第九版「引航申领」和「粲然申领」在具体截止时间待定时，<code>end</code> 为空，<code>endLabel</code> 给出第三期特许寻访结束规则。</p>
         </section>
 
         <section id="errors">
           <p class="section-label">06 / ERRORS</p>
           <h2>错误响应</h2>
+          <p>非法语言、卡池类型和期次分别返回 <code>INVALID_LANGUAGE</code>、<code>INVALID_POOL_KIND</code> 和 <code>INVALID_SERIES_PHASE</code>，可在 <code>error.details</code> 中查看。不同筛选条件取交集，无匹配时返回 HTTP 200 和空列表。</p>
           <pre><code>{
   "success": false,
   "apiVersion": "1",
@@ -223,7 +241,7 @@ Cache-Control: no-store</code></pre>
           <p class="section-label">08 / CACHE</p>
           <h2>缓存与实时状态</h2>
           <pre><code>Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=300</code></pre>
-          <p>共享 CDN 可缓存成功响应 60 秒，并在后台重新验证期间短暂使用旧响应。因此 <code>status</code> 通常最多可能相对请求时刻延迟约一分钟；需要临界秒级精度时，应根据事件时间字段自行重新计算。</p>
+          <p>缓存应区分完整查询字符串。共享 CDN 可缓存成功响应 60 秒，后台重新验证期间可再使用最多 300 秒的旧响应。需要临界秒级精度时，应根据事件时间字段自行重新计算状态。</p>
           <p>所有错误响应（400、405、429 和 500）均使用 <code>no-store</code>，避免 CDN 缓存临时错误或限速结果。</p>
         </section>
 

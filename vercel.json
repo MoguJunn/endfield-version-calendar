@@ -2,6 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/v1/events.js": { "includeFiles": "lib/locales/*.js" }
+  },
   "cleanUrls": true,
   "headers": [
     {
